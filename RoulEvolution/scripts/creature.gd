@@ -1169,10 +1169,6 @@ func _draw_front_head(center: Vector2, is_back: bool) -> void:
 		_:
 			draw_arc(center + Vector2(0.0, size * 0.3), size * 0.25, deg_to_rad(20), deg_to_rad(160), 10, line_color, 3.0, true)
 
-	if genome.nose_horn > 0.0:
-		var base := center + Vector2(0.0, size * 0.15)
-		_draw_shape(PackedVector2Array([base + Vector2(-size * 0.16, 0.0), base + Vector2(0.0, -0.5 * genome.nose_horn * size),
-			base + Vector2(size * 0.16, 0.0)]), light_color.lerp(extra_color, 0.3))
 	if genome.hammerhead:
 		_draw_rotated_ellipse(center + Vector2(0.0, -size * 0.4), size * 2.3, size * 0.32, 0.0, fill)
 		var eye := _eye_draw_size(size * 0.7)
@@ -1182,6 +1178,11 @@ func _draw_front_head(center: Vector2, is_back: bool) -> void:
 			_draw_eye(center + Vector2(side * (size * 2.0 - row * eye * 2.1), -size * 0.4), eye, Vector2.ZERO)
 	else:
 		_draw_front_eyes(center + Vector2(0.0, -size * 0.3), size)
+	if genome.nose_horn > 0.0:
+		# The horn sticks out toward the camera, so it's drawn in front of the eyes.
+		var base := center + Vector2(0.0, size * 0.22)
+		_draw_shape(PackedVector2Array([base + Vector2(-size * 0.17, 0.0), base + Vector2(0.0, -0.5 * genome.nose_horn * size),
+			base + Vector2(size * 0.17, 0.0)]), light_color.lerp(extra_color, 0.3))
 	_draw_front_extras(center, size)
 
 

@@ -92,7 +92,7 @@ func _run() -> void:
 func _start_lineage() -> void:
 	generation = 1
 	lineage_length = rng.randi_range(10, 12)
-	backdrop.setup(rng.randi_range(0, Backdrop.PLANETS.size() - 1), rng.randi())
+	backdrop.setup(rng.randi())
 	_show_creature(Genome.create_random(rng))
 	caption.text = "A new world: %s" % backdrop.get_planet_name()
 	info_label.text = "Gen 1 · Life begins"
@@ -115,6 +115,7 @@ func _evolve(slice: String) -> void:
 func _show_creature(genome: Genome) -> void:
 	backdrop.show_life = generation >= LIFE_GENERATION
 	backdrop.set_scene(_scene_for(genome))
+	backdrop.roll_conditions(generation == 1)
 	creature.setup(genome, backdrop.play_area(genome.get_extent()), backdrop.ground_y())
 
 
