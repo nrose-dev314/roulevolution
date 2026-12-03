@@ -148,18 +148,20 @@ func _draw_water(size: Vector2) -> void:
 	# Swaying plants growing from the sea floor.
 	for k in 7:
 		var base_x := size.x * (k + 0.5) / 7.0
-		var height := 120.0 + (k % 3) * 40.0
+		# Roots start a little below the sand, so the plant never floats.
+		var base_y := _floor_at(base_x, floor_y) + 14.0
+		var height := 134.0 + (k % 3) * 40.0
 		var points := PackedVector2Array()
 		for s in 9:
 			var t := s / 8.0
-			var sway := sin(time * 1.2 + k + t * 3.0) * 18.0 * t
-			points.append(Vector2(base_x + sway, floor_y - t * height))
+			var sway := sin(time * 1.2 + k + t * 3.0) * 18.0 * t * t
+			points.append(Vector2(base_x + sway, base_y - t * height))
 		draw_polyline(points, plant_color, 7.0, true)
 
 	var sea_floor := PackedVector2Array()
 	for i in 33:
 		var x := size.x * i / 32.0
-		sea_floor.append(Vector2(x, floor_y + sin(i * 0.9) * 10.0))
+		sea_floor.append(Vector2(x, _floor_at(x, floor_y)))
 	sea_floor.append(Vector2(size.x, size.y))
 	sea_floor.append(Vector2(0.0, size.y))
 	draw_colored_polygon(sea_floor, sand)
@@ -246,7 +248,8 @@ func _draw_ellipse(center: Vector2, width: float, height: float, color: Color) -
 func _draw_coral(size: Vector2, floor_y: float) -> void:
 	var colors := [Color("ff8a80"), Color("ffd166"), Color("b39ddb"), Color("7fd8be"), Color("ff9fd0")]
 	for k in 9:
-		var base := Vector2(size.x * (k + 0.3) / 9.0, floor_y + 4.0)
+		var x := size.x * (k + 0.3) / 9.0
+		var base := Vector2(x, _floor_at(x, floor_y) + 6.0)
 		var color: Color = colors[k % colors.size()]
 		for b in 4:
 			var reach := 40.0 + (k + b) % 3 * 20.0
@@ -300,7 +303,7 @@ func _draw_fish_schools(size: Vector2, color: Color) -> void:
 func _draw_floor_things(floor_y: float, sand: Color, detail: Color) -> void:
 	var star_color := Color("ff9f7a") if scene != "deep" else sand.lightened(0.15)
 	for thing in floor_things:
-		var base := Vector2(thing.x, floor_y + 12.0)
+		var base := Vector2(thing.x, _floor_at(thing.x, floor_y) + 6.0)
 		match int(thing.z):
 			0:
 				_draw_rock(base, thing.y * 1.6, thing.y, sand.darkened(0.3), detail)
@@ -321,7 +324,7 @@ func _draw_floor_things(floor_y: float, sand: Color, detail: Color) -> void:
 
 # A bubbling vent on the deep sea floor.
 func _draw_vent(floor_y: float, sand: Color, detail: Color) -> void:
-	var base := Vector2(vent_x, floor_y + 6.0)
+	var base := Vector2(vent_x, _floor_at(vent_x, floor_y) + 8.0)
 	draw_colored_polygon(PackedVector2Array([base + Vector2(-45.0, 10.0), base + Vector2(-14.0, -70.0),
 		base + Vector2(14.0, -70.0), base + Vector2(45.0, 10.0)]), sand.darkened(0.35))
 	draw_circle(base + Vector2(0.0, -70.0), 10.0, Color(Color("ff8a4a"), 0.5 + 0.3 * sin(time * 3.0)))
@@ -335,7 +338,8 @@ func _draw_vent(floor_y: float, sand: Color, detail: Color) -> void:
 func _draw_anemones(size: Vector2, floor_y: float) -> void:
 	var colors := [Color("ff9fd0"), Color("ffd166"), Color("9fe6ff")]
 	for k in 5:
-		var base := Vector2(size.x * (k + 0.75) / 5.5, floor_y + 6.0)
+		var x := size.x * (k + 0.75) / 5.5
+		var base := Vector2(x, _floor_at(x, floor_y) + 6.0)
 		var color: Color = colors[k % colors.size()]
 		draw_circle(base, 12.0, color.darkened(0.25))
 		for t in 9:
@@ -447,3 +451,14 @@ func _draw_flora(base: Vector2, scale_amount: float, variety: float, detail: Col
 				var color := Color(Color("bfe6ff").lerp(Color("d6c2ff"), float(k) / 2.0), 0.75)
 				draw_colored_polygon(PackedVector2Array([base + Vector2(x - 14.0 * s, 0.0), tip, base + Vector2(x + 14.0 * s, 0.0)]), color)
 				draw_line(base + Vector2(x, 0.0), tip, Color(detail, 0.6 + 0.3 * sin(time * 2.0 + k)), 2.0, true)
+
+
+# The height of the wavy sea floor at any x, matching the drawn floor exactly.
+func _floor_at(x: float, floor_y: float) -> float:
+	var width := get_viewport_rect().size.x
+	var position_along := clampf(x / width * 32.0, 0.0, 32.0)
+	var i := floori(position_along)
+	var t := position_along - i
+	var left := floor_y + sin(i * 0.9) * 10.0
+	var right := floor_y + sin((i + 1) * 0.9) * 10.0
+	return lerpf(left, right, t)

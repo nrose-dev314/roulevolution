@@ -39,7 +39,7 @@ func spin(new_slices: Array[String], colors: Dictionary, rng: RandomNumberGenera
 	dark_color = colors["body"]
 	text_color = colors["outline"]
 	landed = false
-	winner = rng.randi_range(0, slices.size() - 1)
+	winner = Mutator.pick_winner(slices, rng)
 
 	# Work out the angle that puts the winning slice under the pointer at the top.
 	var slice_angle := TAU / slices.size()

@@ -146,7 +146,7 @@ func _move(delta: float) -> void:
 
 # How quickly legs, tails and wings move, compared to an average creature.
 func _pace() -> float:
-	return clampf(genome.move_speed / 40.0, 0.4, 2.5)
+	return clampf(genome.move_speed / 40.0, 0.4, 4.0)
 
 
 func _speed_factor() -> float:
@@ -981,6 +981,19 @@ func _draw_front_body() -> void:
 	if genome.tail_length > 0.0:
 		_draw_front_tail(width, height)
 	_draw_front_legs(width, height)
+	if genome.mantle_fins:
+		var flap := sin(time * 4.0) * height * 0.15
+		for side in [-1.0, 1.0]:
+			_draw_shape(PackedVector2Array([Vector2(side * width * 0.5, -height * 0.55),
+				Vector2(side * (width * 1.35), -height * 0.95 + flap), Vector2(side * width * 0.3, -height * 0.9)]),
+				body_color.lerp(line_color, 0.25))
+	if genome.gliding and genome.leg_pairs >= 2:
+		# Skin flaps peek out at the sides between the legs.
+		var spread := 1.0 if action == "glide" else 0.0
+		for side in [-1.0, 1.0]:
+			_draw_shape(PackedVector2Array([Vector2(side * width * 0.85, -height * 0.1),
+				Vector2(side * (width * 1.1 + genome.leg_length * 0.3 * spread), height * 0.5),
+				Vector2(side * width * 0.5, height * 0.65)]), body_color.darkened(0.1))
 	if genome.snail_shell:
 		_draw_snail_shell(Vector2(0.0, -height * 0.55), height * 0.8)
 	if genome.plates > 0:
@@ -1030,6 +1043,14 @@ func _draw_front_body() -> void:
 		if genome.stripes > 0:
 			_draw_front_stripes(width * breath, height * breath)
 		_draw_patterns(Vector2(width, height) * breath, false)
+		if genome.segments > 0:
+			# Looking down a long, segmented body, the segments show as rings.
+			for ring in [0.45, 0.72]:
+				var ring_points := PackedVector2Array()
+				for i in 25:
+					var angle := TAU * i / 24.0
+					ring_points.append(Vector2(cos(angle) * width, sin(angle) * height) * breath * ring)
+				draw_polyline(ring_points, Color(line_color, 0.6), 2.5, true)
 		if genome.fur:
 			_draw_fur_strands(Vector2.ZERO, width * breath, height * breath, fur_points.size(), Vector2(0.0, 1.0))
 		if genome.sparkle:
@@ -1231,7 +1252,48 @@ func _draw_front_tail(width: float, height: float) -> void:
 		var t := i / 8.0
 		var wave := sin(time * 3.0 * _pace() + t * 4.0) * 8.0 * t
 		points.append(Vector2(width * 0.3 + t * genome.tail_length * 0.5, height * 0.2 - t * genome.tail_length * 0.25 + wave))
-	_draw_tube(points, genome.tail_thickness, 4.0, body_color.darkened(0.1))
+	var fill := body_color.darkened(0.1)
+	var end_width := genome.tail_thickness * 0.9 if genome.tail_tip == "club" else 4.0
+	_draw_tube(points, genome.tail_thickness, end_width, fill)
+
+	# The same tail tip as the side view, pointing the way the tail goes.
+	var tip := points[points.size() - 1]
+	var out := (tip - points[points.size() - 2]).normalized()
+	var across := out.rotated(PI / 2.0)
+	var size := genome.tail_thickness * 1.6
+	match genome.tail_tip:
+		"fluke":
+			_draw_shape(PackedVector2Array([tip, tip + out * size + across * size, tip + out * size * 0.4, tip + out * size - across * size]), fill)
+		"fan":
+			for k in 5:
+				var direction := out.rotated((k - 2) * 0.3)
+				_draw_rotated_ellipse(tip + direction * size, size, size * 0.3, direction.angle(), light_color.lerp(body_color, 0.4))
+		"club":
+			draw_circle(tip, genome.tail_thickness * 0.9 + 2.0, line_color)
+			draw_circle(tip, genome.tail_thickness * 0.9, body_color.darkened(0.15))
+		"tuft":
+			for k in 5:
+				draw_line(tip, tip + out.rotated((k - 2) * 0.35) * size, line_color, 3.0, true)
+		"stinger":
+			var barb := genome.tail_thickness * 1.3 + 6.0
+			draw_circle(tip, barb * 0.45 + 2.0, line_color)
+			draw_circle(tip, barb * 0.45, body_color.darkened(0.15))
+			_draw_shape(PackedVector2Array([tip + Vector2(-barb * 0.35, -barb * 0.1), tip + Vector2(barb * 0.3, -barb * 1.4),
+				tip + Vector2(barb * 0.3, barb * 0.1)]), line_color.lerp(extra_color, 0.35))
+		"propeller":
+			var blade := genome.tail_thickness * 2.0 + 10.0
+			for k in 2:
+				var reach := cos(time * 25.0 + k * PI) * blade
+				_draw_rotated_ellipse(tip + across * reach * 0.5, absf(reach) * 0.5 + 2.0, blade * 0.13, across.angle(), light_color.lerp(extra_color, 0.4))
+			draw_circle(tip, blade * 0.16 + 2.0, line_color)
+			draw_circle(tip, blade * 0.16, extra_color)
+		"curl":
+			var radius := genome.tail_thickness * 1.4 + 8.0
+			var middle := tip + Vector2(0.0, -radius)
+			var curl := PackedVector2Array()
+			for k in 14:
+				curl.append(middle + Vector2.from_angle(PI / 2.0 - k * 0.45) * radius * (1.0 - k / 18.0))
+			_draw_tube(curl, 5.0, 3.0, fill)
 
 
 func _draw_front_legs(width: float, height: float) -> void:
@@ -1283,7 +1345,7 @@ func _draw_front_spikes(width: float, height: float) -> void:
 	for i in genome.spikes:
 		var x := lerpf(-width * 0.4, width * 0.4, (i + 0.5) / genome.spikes)
 		var top := -height * sqrt(maxf(1.0 - pow(x / width, 2), 0.0)) * 0.92
-		var tall := genome.get_size() * genome.spike_length * 0.8
+		var tall := genome.get_size() * genome.spike_length * 0.8 * (1.0 + (_puff_scale() - 1.0) * 1.5)
 		_draw_shape(PackedVector2Array([Vector2(x - width * 0.06, top), Vector2(x, top - tall),
 			Vector2(x + width * 0.06, top)]), light_color)
 

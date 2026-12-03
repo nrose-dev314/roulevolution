@@ -52,7 +52,6 @@ const MUTATIONS := {
 	"two_heads": {"label": "Two Heads", "weight": 1},
 	"new_colors": {"label": "New Colors", "weight": 1},
 	"fast": {"label": "Speedy", "weight": 1},
-	"slow": {"label": "Sluggish", "weight": 1},
 	"claws": {"label": "Claws", "weight": 2},
 	"antlers": {"label": "Antlers", "weight": 2},
 	"back_sail": {"label": "Back Sail", "weight": 2},
@@ -68,7 +67,6 @@ const MUTATIONS := {
 	"stinger": {"label": "Stinger", "weight": 2},
 	"propeller": {"label": "Propeller Tail", "weight": 2},
 	"gills": {"label": "Gills", "weight": 2},
-	"mustache": {"label": "Mustache", "weight": 2},
 	"fangs": {"label": "Fangs", "weight": 2},
 	"tongue": {"label": "Long Tongue", "weight": 2},
 	"bubbles": {"label": "Bubbles", "weight": 2},
@@ -100,7 +98,6 @@ const MUTATIONS := {
 	"dig": {"label": "Digging", "weight": 2},
 	"jet": {"label": "Jet", "weight": 2},
 	"glide": {"label": "Gliding", "weight": 2},
-	"yawn": {"label": "Yawning", "weight": 2},
 	"googly": {"label": "Googly Eyes", "weight": 2},
 	"tiny_legs": {"label": "Tiny Legs", "weight": 2},
 	"metamorphosis": {"label": "Metamorphosis", "weight": 1},
@@ -120,6 +117,12 @@ const BRANCHES := {
 	"water/reef": ["armored", "dancer"],
 }
 
+# Air, land and sea should each end up about a third of lineages. Land splits
+# into ground and sky later, so it gets two thirds at the first branch.
+const BRANCH_ODDS := {"land": 2.0 / 3.0, "water": 1.0 / 3.0}
+# How many slices each choice gets, so the wheel looks like the real odds.
+const BRANCH_SLICES := {"land": 4, "water": 2}
+
 # What each choice offers. On a branch spin, picking a slice from one of these
 # sets the path. Afterward, regular spins draw from the same list.
 const PATH_POOLS := {
@@ -137,29 +140,29 @@ const PATH_POOLS := {
 	"buzzer": ["antennae", "legs", "tiny", "eye_stalks", "claws", "stinger", "stripes", "propeller", "extra_arms", "zigzags", "polka_dots", "sparkle"],
 	"abyss": ["lure", "eye_stalks", "more_arms", "glow", "big_eyes", "fangs", "camouflage", "tongue", "big_mouth", "hammerhead", "sparkle", "jet"],
 	"leviathan": ["huge", "long_neck", "long_tail", "horns", "back_sail", "tusks", "fangs", "bubbles", "stripes", "long_body", "plates", "scales", "big_mouth", "hammerhead"],
-	"armored": ["shell", "spikes", "horns", "tiny", "claws", "inflate", "stinger", "fangs", "mustache", "snail_shell", "plates", "nose_horn", "scales", "moss"],
+	"armored": ["shell", "spikes", "horns", "tiny", "claws", "inflate", "stinger", "fangs", "snail_shell", "plates", "nose_horn", "scales", "moss"],
 	"dancer": ["glow", "frill", "back_sail", "crest", "babies", "rainbow", "stripes", "gills", "polka_dots", "zigzags", "sparkle", "dancing", "spin", "jet"],
 }
 
 # Extra options for regular spins, on top of the path's own list.
-const CELL_POOL := ["glow", "long_tail", "huge", "tiny", "spikes", "more_eyes", "fast", "slow", "inflate", "babies",
+const CELL_POOL := ["glow", "long_tail", "huge", "tiny", "spikes", "more_eyes", "fast", "inflate", "babies",
 	"rainbow", "camouflage", "stripes", "backflips", "sleepy", "bubbles", "propeller", "polka_dots", "sparkle", "spin", "dancing", "googly", "zigzags"]
 const HABITAT_POOLS := {
 	"land": ["legs", "long_legs", "stand_upright", "trunk", "big_ears", "beak", "antennae", "fluffy",
 		"tentacles", "long_neck", "horns", "whiskers", "shell", "long_tail", "spikes",
 		"claws", "antlers", "back_sail", "frill", "hopping", "crest",
-		"stripes", "hump", "tusks", "mane", "stinger", "tongue", "mustache", "fangs", "rolling", "fire_breath", "snail_shell", "extra_arms", "centipede", "long_body", "wheels", "tail_curl", "plates", "pouch",
+		"stripes", "hump", "tusks", "mane", "stinger", "tongue", "fangs", "rolling", "fire_breath", "snail_shell", "extra_arms", "centipede", "long_body", "wheels", "tail_curl", "plates", "pouch",
 		"big_mouth", "nose_horn", "hammerhead", "polka_dots", "zigzags", "scales", "moss", "sparkle", "dig", "glide", "tiny_legs"],
 	"water": ["streamline", "lure", "more_arms", "glow", "long_neck", "horns",
 		"whiskers", "shell", "long_tail", "spikes", "big_eyes",
 		"claws", "back_sail", "frill", "inflate", "crest",
-		"stripes", "gills", "bubbles", "fangs", "mustache", "stinger", "propeller", "camouflage", "rainbow", "snail_shell", "extra_arms", "long_body", "tail_curl", "plates", "big_mouth", "hammerhead",
+		"stripes", "gills", "bubbles", "fangs", "stinger", "propeller", "camouflage", "rainbow", "snail_shell", "extra_arms", "long_body", "tail_curl", "plates", "big_mouth", "hammerhead",
 		"nose_horn", "polka_dots", "zigzags", "scales", "moss", "sparkle", "jet"],
 }
 const EXTRA_POOLS := {"sky": ["bigger_wings", "beak", "long_tail", "fluffy", "horns", "crest", "antlers",
 	"stinger", "propeller", "stripes", "fire_breath", "tongue", "tail_curl", "polka_dots", "zigzags", "sparkle", "extra_arms", "big_mouth"]}
-const SHARED_POOL := ["more_eyes", "eye_stalks", "two_heads", "whiskers", "huge", "tiny", "fluffy", "fast", "slow", "babies",
-	"backflips", "sleepy", "mustache", "rainbow", "camouflage", "tongue", "dancing", "spin", "sneeze", "yawn", "googly", "metamorphosis"]
+const SHARED_POOL := ["more_eyes", "eye_stalks", "two_heads", "whiskers", "huge", "tiny", "fluffy", "fast", "babies",
+	"backflips", "sleepy", "rainbow", "camouflage", "tongue", "dancing", "spin", "sneeze", "googly", "metamorphosis"]
 
 # What a creature becomes when it takes each path.
 const PATH_TEXT := {
@@ -173,8 +176,8 @@ const PATH_TEXT := {
 
 # Mutations that need a head, so they never apply to jellyfish.
 const NEEDS_HEAD := ["long_neck", "horns", "trunk", "big_ears", "beak", "eye_stalks", "two_heads", "antennae",
-	"whiskers", "antlers", "frill", "crest", "tusks", "mane", "mustache", "fangs", "tongue", "fire_breath", "gills",
-	"hammerhead", "nose_horn", "big_mouth", "yawn", "sneeze"]
+	"whiskers", "antlers", "frill", "crest", "tusks", "mane", "fangs", "tongue", "fire_breath", "gills",
+	"hammerhead", "nose_horn", "big_mouth", "sneeze"]
 
 # Fur only makes sense on land and in the cell stage; water creatures stay smooth.
 const LAND_ONLY := ["fluffy", "legs", "long_legs", "stand_upright", "tentacles", "trunk", "big_ears", "beak", "antennae",
@@ -193,9 +196,10 @@ static func wheel_slices(genome: Genome, rng: RandomNumberGenerator, branch_now:
 	if branch_now and BRANCHES.has(genome.path):
 		var choices: Array = BRANCHES[genome.path]
 		for choice in choices:
-			var picks := _draw_from(_valid_in(PATH_POOLS[choice], genome, rng), 8 / choices.size(), genome, rng)
+			var count: int = BRANCH_SLICES.get(choice, int(8.0 / choices.size()))
+			var picks := _draw_from(_valid_in(PATH_POOLS[choice], genome, rng), count, genome, rng)
 			if picks.is_empty():
-				picks = _draw_from(_valid_in(["babies", "huge", "fast", "slow"], genome, rng), 1, genome, rng)
+				picks = _draw_from(_valid_in(["babies", "huge", "fast"], genome, rng), 1, genome, rng)
 			for mutation in picks:
 				slices.append(choice + "|" + mutation)
 		slices.shuffle()
@@ -211,6 +215,31 @@ static func _remember_shown(genome: Genome, slices: Array[String]) -> void:
 	for slice in slices:
 		shown.append(slice.get_slice("|", 1) if "|" in slice else slice)
 	genome.recent = shown.slice(maxi(shown.size() - 16, 0))
+
+
+# Picks the winning slice. On a branch spin each path gets its fair share of
+# the odds, even if it has fewer slices (the sky only has three wing types).
+static func pick_winner(slices: Array[String], rng: RandomNumberGenerator) -> int:
+	if slices.is_empty() or not ("|" in slices[0]):
+		return rng.randi_range(0, slices.size() - 1)
+	var counts := {}
+	for slice in slices:
+		var path := slice.get_slice("|", 0)
+		counts[path] = int(counts.get(path, 0)) + 1
+	var weights: Array[float] = []
+	var total := 0.0
+	for slice in slices:
+		var path := slice.get_slice("|", 0)
+		var share: float = BRANCH_ODDS.get(path, 1.0 / counts.size())
+		var weight: float = share / float(counts[path])
+		weights.append(weight)
+		total += weight
+	var roll := rng.randf() * total
+	for i in slices.size():
+		roll -= weights[i]
+		if roll <= 0.0:
+			return i
+	return slices.size() - 1
 
 
 # The text shown on a slice. Branch slices get two parts, like "Sky: Bat Wings".
@@ -243,7 +272,7 @@ static func drift(g: Genome, rng: RandomNumberGenerator) -> void:
 	_scale(g, rng.randf_range(0.95, 1.12))
 	g.torso_length *= rng.randf_range(0.93, 1.07)
 	g.torso_height *= rng.randf_range(0.93, 1.07)
-	g.move_speed = clampf(g.move_speed + rng.randf_range(-6.0, 6.0), 8.0, 170.0)
+	g.move_speed = clampf(g.move_speed + rng.randf_range(-6.0, 6.0), 8.0, 260.0)
 	if rng.randf() < 0.1:
 		g.palette_index = rng.randi_range(0, Genome.PALETTES.size() - 1)
 	_limit(g)
@@ -657,8 +686,8 @@ static func _apply(mutation: String, g: Genome, rng: RandomNumberGenerator) -> S
 				g.head_count = 2
 				return "Grew a second head!"
 		"fast":
-			if g.move_speed < 100.0:
-				g.move_speed = minf(g.move_speed * rng.randf_range(1.5, 2.8), 170.0)
+			if g.move_speed < 180.0:
+				g.move_speed = minf(g.move_speed * rng.randf_range(2.0, 3.5), 260.0)
 				return "Became super speedy"
 		"slow":
 			if g.move_speed > 15.0:
@@ -889,7 +918,7 @@ static func _apply(mutation: String, g: Genome, rng: RandomNumberGenerator) -> S
 		"tiny_legs":
 			if g.habitat == "land" and g.leg_pairs > 0 and g.leg_length > size * 0.25:
 				g.leg_length *= rng.randf_range(0.2, 0.35)
-				g.move_speed = minf(g.move_speed * 1.5, 170.0)
+				g.move_speed = minf(g.move_speed * 1.5, 260.0)
 				return "Legs shrank to tiny stubs"
 		"metamorphosis":
 			var palette := g.palette_index
