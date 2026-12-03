@@ -70,7 +70,7 @@ func _run() -> void:
 		await _wait(WATCH_TIME)
 
 		if generation >= lineage_length:
-			await _fade_to_dark("This lineage fades into history...")
+			await _fade_to_dark("Off to a new world!")
 			await _wait(1.0)
 			_start_lineage()
 			await _fade_from_dark()
@@ -94,28 +94,27 @@ func _start_lineage() -> void:
 	lineage_length = rng.randi_range(10, 12)
 	backdrop.setup(rng.randi())
 	_show_creature(Genome.create_random(rng))
-	caption.text = "A new world: %s" % backdrop.get_planet_name()
+	caption.text = ""
 	info_label.text = "Gen 1 · Life begins"
 
 
 # Applies the wheel's result plus some natural drift, then shows the new form.
 func _evolve(slice: String) -> void:
-	var old_mode := creature.genome.get_mode()
 	var new_genome := creature.genome.duplicate() as Genome
 	var text := Mutator.apply(slice, new_genome, rng)
 	Mutator.drift(new_genome, rng)
 	generation += 1
 	_show_creature(new_genome)
-	var new_mode := new_genome.get_mode()
-	if new_mode != old_mode:
-		text += " · " + MODE_TEXT[new_mode]
 	info_label.text = "Gen %d · %s" % [generation, text]
 
 
 func _show_creature(genome: Genome) -> void:
 	backdrop.show_life = generation >= LIFE_GENERATION
+	# The world matures over the lineage, from barren to lush.
+	backdrop.maturity = float(generation - 1) / maxf(lineage_length - 1, 1.0)
 	backdrop.set_scene(_scene_for(genome))
 	backdrop.roll_conditions(generation == 1)
+	creature.can_land = backdrop.has_ground()
 	creature.setup(genome, backdrop.play_area(genome.get_extent()), backdrop.ground_y())
 
 
@@ -165,3 +164,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key != null and key.pressed and key.keycode == KEY_ESCAPE:
 		get_tree().quit()
+	# B rolls a brand-new planet around the current creature, for previewing backgrounds.
+	if key != null and key.pressed and not key.echo and key.keycode == KEY_B:
+		backdrop.setup(rng.randi())
+		backdrop.set_scene(_scene_for(creature.genome))
+		backdrop.roll_conditions(false)
+		creature.can_land = backdrop.has_ground()
+		info_label.text = "Gen %d · New world" % generation

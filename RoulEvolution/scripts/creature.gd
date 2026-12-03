@@ -16,6 +16,7 @@ var moving := false
 var pause_timer := 0.0  # Time left standing still.
 var flying := true  # Flyers only: in the air (true) or on the ground (false).
 var landing := false  # Flyers only: heading down to land.
+var can_land := true  # False when there's no ground to land on, like above the clouds.
 var flight_timer := 8.0  # Flyers only: time until landing or taking off.
 var blink_timer := 3.0
 var blink_amount := 0.0  # 0 = eyes open, 1 = eyes closed
@@ -185,10 +186,16 @@ func _on_arrived() -> void:
 
 # Flyers with legs take turns flying and landing to walk around.
 func _update_flight(delta: float) -> void:
+	if not can_land and (not flying or landing):
+		# Nowhere to stand here, so take straight back off.
+		flying = true
+		landing = false
+		target = _random_point()
+		return
 	flight_timer -= delta
 	if flight_timer > 0.0 or landing:
 		return
-	if flying and genome.leg_pairs > 0:
+	if flying and genome.leg_pairs > 0 and can_land:
 		landing = true
 		target = Vector2(_random_x(), _standing_y())
 	elif not flying:
@@ -419,7 +426,7 @@ func _draw_side_body() -> void:
 			_draw_tube(PackedVector2Array([_neck_base(), head]), genome.head_size * 0.75, genome.head_size * 0.6, body_color)
 	if heads.size() > 1:
 		_draw_head(heads[1], true)
-		_draw_second_mouth(_side_mouth_at(heads[1]), Vector2.RIGHT)
+		_draw_second_mouth(_side_mouth_at(heads[1]), Vector2.RIGHT, heads[1])
 
 	if genome.hump_count > 0:
 		_draw_humps(body_scale)
@@ -429,7 +436,8 @@ func _draw_side_body() -> void:
 	if genome.shell:
 		_draw_shell()
 	if genome.snail_shell:
-		_draw_snail_shell(_rot(Vector2(-genome.torso_length * 0.1, -genome.torso_height * 0.55)), genome.torso_height * 0.85)
+		_draw_conch(Vector2(-genome.torso_length * 0.08, -genome.torso_height * 0.62), genome.torso_height * 1.35,
+			genome.torso_height * 1.7, true)
 	if genome.moss:
 		_draw_moss(Vector2(genome.torso_length, genome.torso_height) * body_scale, true)
 	if genome.pouch:
@@ -450,7 +458,7 @@ func _draw_side_body() -> void:
 	_draw_face_extras(heads)
 	var face_size: float = genome.head_size if not heads.is_empty() else genome.torso_height * 0.6
 	var mouth := _side_mouth(heads)
-	_draw_mouth_parts(face_size, mouth, Vector2.RIGHT, not heads.is_empty())
+	_draw_mouth_parts(face_size, mouth, Vector2.RIGHT, not heads.is_empty(), heads[0] if not heads.is_empty() else Vector2.INF)
 	if genome.wing_size > 0.0:
 		_draw_wing(0.0, false)
 	_draw_effects(mouth, _side_head_top(heads), face_size, Vector2.RIGHT)
@@ -634,13 +642,25 @@ func _draw_tail() -> void:
 	var back := Vector2.from_angle(PI + genome.tilt)
 	var side := Vector2.from_angle(PI + genome.tilt + PI / 2.0)
 	var wave_speed := (5.0 if mode == "swimmer" or mode == "slither" else 2.0) * _pace()
+	var stinger := _stinger_style()
+	if stinger == "scorpion":
+		_draw_scorpion_tail(start, -back, -side, wave_speed)
+		return
 	var points := PackedVector2Array()
 	for i in 13:
 		var t := i / 12.0
 		var wave := sin(time * wave_speed - t * 5.0) * genome.tail_thickness * 0.8 * t
 		points.append(start + back * t * genome.tail_length + side * wave)
 	var end_width := genome.tail_thickness * 0.9 if genome.tail_tip == "club" else 4.0
-	_draw_tube(points, genome.tail_thickness, end_width, body_color)
+	if stinger == "barb":
+		# The tail stops where the barb starts, so none of it can poke out.
+		var cut := _barb_cut(points)
+		_draw_tube(points.slice(0, cut + 1), genome.tail_thickness, _barb_root_width(points), body_color)
+	elif genome.tail_tip == "curl":
+		# The curl is part of the same tube, so there's no seam where it starts.
+		_draw_tube(_with_curl(points), genome.tail_thickness, 3.0, body_color)
+	else:
+		_draw_tube(points, genome.tail_thickness, end_width, body_color)
 
 	var tip := points[points.size() - 1]
 	var size := genome.tail_thickness * 1.6
@@ -658,18 +678,10 @@ func _draw_tail() -> void:
 			for k in 5:
 				draw_line(tip, tip + Vector2.from_angle(PI + (k - 2) * 0.35) * size, line_color, 3.0, true)
 		"stinger":
-			var barb := genome.tail_thickness * 1.3 + 6.0
-			draw_circle(tip, barb * 0.45 + 2.0, line_color)
-			draw_circle(tip, barb * 0.45, body_color.darkened(0.15))
-			_draw_shape(PackedVector2Array([tip + Vector2(-barb * 0.35, -barb * 0.1), tip + Vector2(barb * 0.55, -barb * 1.4),
-				tip + Vector2(barb * 0.3, barb * 0.1)]), line_color.lerp(extra_color, 0.35))
-		"curl":
-			var radius := genome.tail_thickness * 1.4 + 8.0
-			var middle := tip + Vector2(0.0, -radius)
-			var curl := PackedVector2Array()
-			for k in 14:
-				curl.append(middle + Vector2.from_angle(PI / 2.0 + k * 0.45) * radius * (1.0 - k / 18.0))
-			_draw_tube(curl, 5.0, 3.0, body_color)
+			if stinger == "barb":
+				_draw_barb(points, side)
+			else:
+				_draw_venom_hook(tip, side, (tip - points[points.size() - 2]).normalized())
 		"propeller":
 			# Blades spin across the tail, so from the side they stretch and shrink.
 			var blade := genome.tail_thickness * 2.0 + 10.0
@@ -793,9 +805,7 @@ func _draw_head(center: Vector2, is_back: bool) -> void:
 
 	match genome.snout:
 		"beak":
-			_draw_shape(PackedVector2Array([
-				center + Vector2(size * 0.85, -size * 0.25), center + Vector2(size * 1.9, size * 0.1),
-				center + Vector2(size * 0.85, size * 0.45)]), extra_color)
+			_draw_beak(center, size, false)
 		"trunk":
 			var points := PackedVector2Array()
 			for s in 10:
@@ -908,11 +918,7 @@ func _draw_face_extras(heads: Array[Vector2]) -> void:
 			draw_circle(tip, size * 0.12, extra_color)
 
 	if genome.whiskers:
-		var snout_tip := center + Vector2(size * 1.0, size * 0.25)
-		for k in 3:
-			var droop := sin(time * 2.0 + k) * 0.1
-			var end := snout_tip + Vector2.from_angle(-0.25 + k * 0.25 + droop) * size * 1.1
-			draw_line(snout_tip, end, line_color, 2.0, true)
+		_draw_whiskers(center, size, false)
 
 	if genome.lure:
 		var base := center + Vector2(size * 0.2, -size * 0.9)
@@ -995,7 +1001,7 @@ func _draw_front_body() -> void:
 				Vector2(side * (width * 1.1 + genome.leg_length * 0.3 * spread), height * 0.5),
 				Vector2(side * width * 0.5, height * 0.65)]), body_color.darkened(0.1))
 	if genome.snail_shell:
-		_draw_snail_shell(Vector2(0.0, -height * 0.55), height * 0.8)
+		_draw_conch(Vector2(0.0, -height * 0.45), height * 1.1, height * 1.5, false)
 	if genome.plates > 0:
 		for k in 3:
 			var x := (k - 1) * width * 0.12
@@ -1096,7 +1102,7 @@ func _draw_front_body() -> void:
 	if genome.head_size > 0.0:
 		if genome.head_count > 1:
 			_draw_front_head(second_head, true)
-			_draw_second_mouth(second_head + Vector2(0.0, genome.head_size * 0.5), Vector2.ZERO)
+			_draw_second_mouth(second_head + Vector2(0.0, genome.head_size * 0.5), Vector2.ZERO, second_head)
 			_draw_front_head(head_center + Vector2(-genome.head_size * 0.5, 0.0), false)
 		else:
 			_draw_front_head(head_center, false)
@@ -1113,7 +1119,7 @@ func _draw_front_body() -> void:
 		face = head_center + (Vector2(-genome.head_size * 0.5, 0.0) if genome.head_count > 1 else Vector2.ZERO)
 		face_size = genome.head_size
 		mouth = face + Vector2(0.0, face_size * 0.5)
-	_draw_mouth_parts(face_size, mouth, Vector2.ZERO, genome.head_size > 0.0)
+	_draw_mouth_parts(face_size, mouth, Vector2.ZERO, genome.head_size > 0.0, face)
 	_draw_effects(mouth, face + Vector2(face_size * 0.3, -face_size), face_size, Vector2.ZERO)
 
 
@@ -1157,8 +1163,7 @@ func _draw_front_head(center: Vector2, is_back: bool) -> void:
 			draw_circle(center + Vector2(-size * 0.15, size * 0.35), size * 0.06, line_color)
 			draw_circle(center + Vector2(size * 0.15, size * 0.35), size * 0.06, line_color)
 		"beak":
-			_draw_shape(PackedVector2Array([center + Vector2(-size * 0.3, size * 0.15),
-				center + Vector2(size * 0.3, size * 0.15), center + Vector2(0.0, size * 0.8)]), extra_color)
+			_draw_beak(center, size, true)
 		"trunk":
 			var trunk := PackedVector2Array()
 			for s in 10:
@@ -1212,11 +1217,8 @@ func _draw_front_extras(center: Vector2, size: float) -> void:
 			var tip := base + Vector2(side * size * 0.5 + sin(time * 3.0) * size * 0.1, -size * genome.antenna_length)
 			draw_line(base, tip, line_color, 3.0, true)
 			draw_circle(tip, size * 0.12, extra_color)
-		if genome.whiskers:
-			var root := center + Vector2(side * size * 0.4, size * 0.35)
-			for k in 3:
-				var end := root + Vector2(side * size * 1.0, (k - 1) * size * 0.25 + sin(time * 2.0 + k) * size * 0.05)
-				draw_line(root, end, line_color, 2.0, true)
+	if genome.whiskers:
+		_draw_whiskers(center, size, true)
 	if genome.lure:
 		var base := center + Vector2(0.0, -size * 0.9)
 		var bulb := base + Vector2(sin(time * 2.0) * size * 0.2, -size * 0.9)
@@ -1248,6 +1250,22 @@ func _draw_front_wings(width: float, height: float) -> void:
 
 # From the front, only the end of the tail peeks out to one side.
 func _draw_front_tail(width: float, height: float) -> void:
+	var stinger := _stinger_style()
+	if stinger == "scorpion":
+		# From the front, the arched tail rises up behind the body.
+		var base := Vector2(width * 0.25, 0.0)
+		var top := Vector2(width * 0.05, -height * 1.35 + sin(time * 1.5) * 4.0)
+		var thick := maxf(genome.tail_thickness, 7.0)
+		for k in 10:
+			var t := k / 9.0
+			var point := base.lerp(top, t) + Vector2(sin(t * PI) * width * 0.15, 0.0)
+			draw_circle(point, thick * (0.75 - 0.25 * t) + 2.5, line_color)
+			draw_circle(point, thick * (0.75 - 0.25 * t), body_color.darkened(0.1))
+		var bulb := thick * 1.4 + 6.0
+		_draw_rotated_ellipse(top, bulb * 0.6, bulb * 0.5, 0.0, STINGER_VENOM)
+		_draw_shape(_join([_curve(top + Vector2(-bulb * 0.25, bulb * 0.2), top + Vector2(-bulb * 0.1, bulb * 0.9), top + Vector2(0.0, bulb * 1.2)),
+			_curve(top + Vector2(0.0, bulb * 1.2), top + Vector2(bulb * 0.1, bulb * 0.9), top + Vector2(bulb * 0.25, bulb * 0.2))]), STINGER_DARK)
+		return
 	var points := PackedVector2Array()
 	for i in 9:
 		var t := i / 8.0
@@ -1255,7 +1273,13 @@ func _draw_front_tail(width: float, height: float) -> void:
 		points.append(Vector2(width * 0.3 + t * genome.tail_length * 0.5, height * 0.2 - t * genome.tail_length * 0.25 + wave))
 	var fill := body_color.darkened(0.1)
 	var end_width := genome.tail_thickness * 0.9 if genome.tail_tip == "club" else 4.0
-	_draw_tube(points, genome.tail_thickness, end_width, fill)
+	if stinger == "barb":
+		var cut := _barb_cut(points)
+		_draw_tube(points.slice(0, cut + 1), genome.tail_thickness, _barb_root_width(points), fill)
+	elif genome.tail_tip == "curl":
+		_draw_tube(_with_curl(points, -1.0), genome.tail_thickness, 3.0, fill)
+	else:
+		_draw_tube(points, genome.tail_thickness, end_width, fill)
 
 	# The same tail tip as the side view, pointing the way the tail goes.
 	var tip := points[points.size() - 1]
@@ -1276,11 +1300,10 @@ func _draw_front_tail(width: float, height: float) -> void:
 			for k in 5:
 				draw_line(tip, tip + out.rotated((k - 2) * 0.35) * size, line_color, 3.0, true)
 		"stinger":
-			var barb := genome.tail_thickness * 1.3 + 6.0
-			draw_circle(tip, barb * 0.45 + 2.0, line_color)
-			draw_circle(tip, barb * 0.45, body_color.darkened(0.15))
-			_draw_shape(PackedVector2Array([tip + Vector2(-barb * 0.35, -barb * 0.1), tip + Vector2(barb * 0.3, -barb * 1.4),
-				tip + Vector2(barb * 0.3, barb * 0.1)]), line_color.lerp(extra_color, 0.35))
+			if stinger == "barb":
+				_draw_barb(points, Vector2(0.0, -1.0))
+			else:
+				_draw_venom_hook(tip, Vector2(0.0, -1.0), out)
 		"propeller":
 			var blade := genome.tail_thickness * 2.0 + 10.0
 			for k in 2:
@@ -1288,13 +1311,6 @@ func _draw_front_tail(width: float, height: float) -> void:
 				_draw_rotated_ellipse(tip + across * reach * 0.5, absf(reach) * 0.5 + 2.0, blade * 0.13, across.angle(), light_color.lerp(extra_color, 0.4))
 			draw_circle(tip, blade * 0.16 + 2.0, line_color)
 			draw_circle(tip, blade * 0.16, extra_color)
-		"curl":
-			var radius := genome.tail_thickness * 1.4 + 8.0
-			var middle := tip + Vector2(0.0, -radius)
-			var curl := PackedVector2Array()
-			for k in 14:
-				curl.append(middle + Vector2.from_angle(PI / 2.0 - k * 0.45) * radius * (1.0 - k / 18.0))
-			_draw_tube(curl, 5.0, 3.0, fill)
 
 
 func _draw_front_legs(width: float, height: float) -> void:
@@ -1679,10 +1695,10 @@ func _draw_baby(index: int, front: bool) -> void:
 
 
 # The second head's tongue, fangs and other mouth parts, on their own timing.
-func _draw_second_mouth(mouth: Vector2, forward: Vector2) -> void:
+func _draw_second_mouth(mouth: Vector2, forward: Vector2, face: Vector2) -> void:
 	var real_time := time
 	time += 2.1
-	_draw_mouth_parts(genome.head_size, mouth, forward, true)
+	_draw_mouth_parts(genome.head_size, mouth, forward, true, face)
 	time = real_time
 
 
@@ -1698,7 +1714,14 @@ func _side_mouth_at(head: Vector2) -> Vector2:
 		"snout":
 			return head + Vector2(size * 1.25, size * 0.5)
 		"beak":
-			return head + Vector2(size * 1.8, size * 0.12)
+			match genome.beak_style:
+				"hooked":
+					return head + Vector2(size * 1.8, size * 0.32)
+				"long":
+					return head + Vector2(size * 2.9, size * 0.17)
+				"duck":
+					return head + Vector2(size * 2.1, size * 0.2)
+			return head + Vector2(size * 1.8, size * 0.2)
 		"trunk":
 			return head + Vector2(size * 0.7, size * 0.6)
 	return head + Vector2(size * 0.85, size * 0.5)
@@ -1715,7 +1738,7 @@ func _tongue_out() -> float:
 
 
 # Tongue, tusks, fangs and mustache. "forward" is RIGHT in the side view, ZERO from the front.
-func _draw_mouth_parts(size: float, mouth: Vector2, forward: Vector2, has_head: bool) -> void:
+func _draw_mouth_parts(size: float, mouth: Vector2, forward: Vector2, has_head: bool, face: Vector2 = Vector2.INF) -> void:
 	var front := forward == Vector2.ZERO
 	var inside := Color("3a1a22")
 	var yawn := _yawn_amount()
@@ -1731,9 +1754,20 @@ func _draw_mouth_parts(size: float, mouth: Vector2, forward: Vector2, has_head: 
 				draw_colored_polygon(PackedVector2Array([Vector2(x - size * 0.06, mouth.y - gap * 0.9),
 					Vector2(x, mouth.y - gap * 0.9 + size * 0.12), Vector2(x + size * 0.06, mouth.y - gap * 0.9)]), Color.WHITE)
 		else:
-			var corner := mouth + Vector2(-size * 0.55, -size * 0.05)
-			var upper := mouth + Vector2(size * 0.25, -gap * 0.6)
-			var lower := mouth + Vector2(size * 0.25, gap)
+			# Fit the mouth inside the head (or body), so it never sticks out past the face.
+			var c := face
+			var rx := size * 1.1
+			var ry := size
+			if not has_head or face == Vector2.INF:
+				c = _rot(Vector2.ZERO)
+				rx = genome.torso_length
+				ry = genome.torso_height
+			var y_mid := clampf(mouth.y - c.y, -ry * 0.1, ry * 0.5)
+			var upper_y := y_mid - gap * 0.6
+			var lower_y := minf(y_mid + gap, ry * 0.85)
+			var corner := Vector2(_edge_x(c, rx, ry, y_mid) - size * 0.75, c.y + y_mid)
+			var upper := Vector2(_edge_x(c, rx, ry, upper_y), c.y + upper_y)
+			var lower := Vector2(_edge_x(c, rx, ry, lower_y), c.y + lower_y)
 			_draw_shape(PackedVector2Array([corner, upper, lower]), inside)
 			for k in 3:
 				var point := corner.lerp(upper, 0.35 + k * 0.22)
@@ -1747,18 +1781,7 @@ func _draw_mouth_parts(size: float, mouth: Vector2, forward: Vector2, has_head: 
 			var middle: Vector2 = mouth.lerp(tip, 0.5) + (Vector2.ZERO if front else Vector2(0.0, size * 0.15 * out))
 			_draw_tube(PackedVector2Array([mouth, middle, tip]), size * 0.16, size * 0.22, TONGUE_COLOR)
 	if genome.tusk_size > 0.0 and has_head:
-		var reach := size * genome.tusk_size
-		if front:
-			for side in [-1.0, 1.0]:
-				var base := mouth + Vector2(side * size * 0.3, 0.0)
-				_draw_tube(PackedVector2Array([base, base + Vector2(side * reach * 0.2, reach * 0.5),
-					base + Vector2(side * reach * 0.55, reach * 0.55), base + Vector2(side * reach * 0.75, reach * 0.3)]),
-					size * 0.2, size * 0.05, TUSK_COLOR)
-		else:
-			var base := mouth + Vector2(-size * 0.3, 0.0)
-			_draw_tube(PackedVector2Array([base, base + Vector2(reach * 0.35, reach * 0.45),
-				base + Vector2(reach * 0.85, reach * 0.25), base + Vector2(reach * 1.05, -reach * 0.05)]),
-				size * 0.2, size * 0.05, TUSK_COLOR)
+		_draw_tusks(size, mouth, front, face)
 	if genome.fangs:
 		var xs: Array = [-size * 0.2, size * 0.2] if front else [-size * 0.12, -size * 0.4]
 		for x in xs:
@@ -1777,8 +1800,8 @@ func _draw_mouth_parts(size: float, mouth: Vector2, forward: Vector2, has_head: 
 
 func _draw_effects(mouth: Vector2, top: Vector2, size: float, forward: Vector2) -> void:
 	var awake := sleep_left <= 0.0
-	if genome.breath == "bubbles":
-		_draw_bubbles(mouth, size)
+	if genome.breath == "bubbles" and genome.habitat != "land":
+		_draw_bubbles(mouth, size)  # Only underwater; the trait goes quiet on land.
 	elif genome.breath == "fire" and awake:
 		_draw_fire(mouth, size, forward)
 	if genome.singing and awake:
@@ -2052,15 +2075,173 @@ func _draw_wheel(hub: Vector2, radius: float) -> void:
 	draw_circle(hub, radius * 0.3, light_color)
 
 
-func _draw_snail_shell(center: Vector2, radius: float) -> void:
-	draw_circle(center, radius + 2.0, line_color)
-	draw_circle(center, radius, extra_color.lerp(body_color, 0.4).darkened(0.1))
-	var spiral := PackedVector2Array()
-	for k in 40:
-		var t := k / 39.0
-		spiral.append(center + Vector2.from_angle(t * TAU * 2.2) * radius * (0.92 - 0.85 * t))
-	draw_polyline(spiral, line_color, 3.0, true)
+# A twisting conch shell on the back. Drawn as one solid shape with bands, so
+# no pieces can float loose. In the side view it leans back; from the front it
+# points straight up behind the body.
+func _draw_conch(base: Vector2, width: float, tall: float, side: bool) -> void:
+	var lean := -tall * 0.45 if side else 0.0
+	var tip := base + Vector2(lean, -tall)
+	var left := base + Vector2(-width * 0.5, 0.0)
+	var right := base + Vector2(width * 0.5, 0.0)
+	var light := Color("e9d3a6").lerp(extra_color, 0.25)
+	var dark := light.darkened(0.18)
+	# Edges from each base corner up to the tip, bulging outward.
+	var right_edge: Array[Vector2] = []
+	var left_edge: Array[Vector2] = []
+	for i in 13:
+		var t := i / 12.0
+		var swell := sin(t * PI) * width * 0.18 * (1.0 - t * 0.3)
+		var r_dir := (tip - right).normalized().rotated(-PI / 2.0)
+		var l_dir := (tip - left).normalized().rotated(PI / 2.0)
+		right_edge.append(right.lerp(tip, t) - r_dir * swell)
+		left_edge.append(left.lerp(tip, t) - l_dir * swell)
+	var outline := PackedVector2Array()
+	for i in 9:  # The bottom lip sinks a little into the body.
+		var t := i / 8.0
+		outline.append(left.lerp(right, t) + Vector2(0.0, sin(t * PI) * width * 0.15))
+	for i in range(1, 13):
+		outline.append(right_edge[i])
+	for i in range(11, 0, -1):
+		outline.append(left_edge[i])
+	_draw_shape(_conch_map(outline, side), light)
+	# Darker bands between the spiral seams, which get closer toward the tip.
+	var seams: Array[PackedVector2Array] = []
+	for k in 5:
+		var index := int(round(12.0 * (1.0 - pow(1.0 - (k + 1) / 6.0, 1.4))))
+		var a := left_edge[index]
+		var b := right_edge[index]
+		var sag := (base - tip).normalized() * width * 0.14 * (1.0 - index / 12.0)
+		var seam := PackedVector2Array()
+		for i in 9:
+			var t := i / 8.0
+			seam.append(a.lerp(b, t) + sag * sin(t * PI))
+		seams.append(seam)
+	for k in range(0, seams.size() - 1, 2):
+		var band := PackedVector2Array(seams[k])
+		var upper := seams[k + 1]
+		for i in range(upper.size() - 1, -1, -1):
+			band.append(upper[i])
+		draw_colored_polygon(_conch_map(band, side), dark)
+	for seam in seams:
+		draw_polyline(_conch_map(seam, side), line_color, 2.5, true)
+	if side:
+		# The opening at the front, where the body tucks in.
+		var mouth := right + Vector2(-width * 0.14, width * 0.04)
+		_draw_rotated_ellipse(_rot(mouth), width * 0.2 + 2.0, width * 0.13 + 2.0, genome.tilt, line_color)
+		_draw_rotated_ellipse(_rot(mouth), width * 0.2, width * 0.13, genome.tilt, Color("c98b7a"))
 
+
+func _conch_map(points: PackedVector2Array, side: bool) -> PackedVector2Array:
+	if not side:
+		return points
+	var mapped := PackedVector2Array()
+	for point in points:
+		mapped.append(_rot(point))
+	return mapped
+
+
+# Points along a smooth curve from a to b, bending toward the control point.
+func _curve(a: Vector2, control: Vector2, b: Vector2, steps: int = 6) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in steps + 1:
+		var t := float(i) / steps
+		points.append(a.lerp(control, t).lerp(control.lerp(b, t), t))
+	return points
+
+
+func _join(parts: Array) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for part in parts:
+		var piece: PackedVector2Array = part
+		for i in piece.size():
+			if i == 0 and not points.is_empty():
+				continue  # Each part starts where the last one ended.
+			points.append(piece[i])
+	return points
+
+
+# Beaks come in four shapes, with upper and lower halves. Every so often the
+# lower half drops open in a little chirp.
+func _draw_beak(center: Vector2, size: float, front: bool) -> void:
+	var open := clampf(sin(time * 0.8 + 1.0) * 5.0 - 4.2, 0.0, 1.0)
+	var upper: PackedVector2Array
+	var lower: PackedVector2Array
+	var nostril := Vector2(1.0, -0.05)
+	if front:
+		match genome.beak_style:
+			"duck":
+				upper = _join([_curve(Vector2(-0.5, 0.12), Vector2(0.0, 0.02), Vector2(0.5, 0.12)),
+					_curve(Vector2(0.5, 0.12), Vector2(0.58, 0.32), Vector2(0.35, 0.36)),
+					_curve(Vector2(0.35, 0.36), Vector2(0.0, 0.4), Vector2(-0.35, 0.36)),
+					_curve(Vector2(-0.35, 0.36), Vector2(-0.58, 0.32), Vector2(-0.5, 0.12))])
+				lower = _join([_curve(Vector2(-0.4, 0.3), Vector2(0.0, 0.5), Vector2(0.4, 0.3))])
+			"long":
+				upper = _join([_curve(Vector2(-0.22, 0.12), Vector2(0.0, 0.06), Vector2(0.22, 0.12)),
+					_curve(Vector2(0.22, 0.12), Vector2(0.1, 0.34), Vector2(0.0, 0.52)),
+					_curve(Vector2(0.0, 0.52), Vector2(-0.1, 0.34), Vector2(-0.22, 0.12))])
+				lower = _join([_curve(Vector2(-0.14, 0.32), Vector2(0.0, 0.62), Vector2(0.14, 0.32))])
+			"hooked":
+				upper = _join([_curve(Vector2(-0.3, 0.08), Vector2(0.0, 0.0), Vector2(0.3, 0.08)),
+					_curve(Vector2(0.3, 0.08), Vector2(0.16, 0.4), Vector2(0.0, 0.64)),
+					_curve(Vector2(0.0, 0.64), Vector2(-0.16, 0.4), Vector2(-0.3, 0.08))])
+				lower = _join([_curve(Vector2(-0.18, 0.34), Vector2(0.0, 0.6), Vector2(0.18, 0.34))])
+			_:
+				upper = _join([_curve(Vector2(-0.28, 0.1), Vector2(0.0, 0.05), Vector2(0.28, 0.1)),
+					_curve(Vector2(0.28, 0.1), Vector2(0.12, 0.35), Vector2(0.0, 0.5)),
+					_curve(Vector2(0.0, 0.5), Vector2(-0.12, 0.35), Vector2(-0.28, 0.1))])
+				lower = _join([_curve(Vector2(-0.18, 0.32), Vector2(0.0, 0.62), Vector2(0.18, 0.32))])
+		_draw_shape(_beak_place(lower, center, size, Vector2(0.0, open * 0.15), Vector2(0.0, 0.1), 1.35), extra_color.darkened(0.15))
+		_draw_shape(_beak_place(upper, center, size, Vector2.ZERO, Vector2(0.0, 0.1), 1.35), extra_color)
+		var spread := 0.15 if genome.beak_style == "duck" else 0.09
+		for side in [-1.0, 1.0]:
+			draw_circle(center + Vector2(side * spread * 1.35, 0.21) * size, size * 0.045, line_color)
+		return
+	var hinge := Vector2(0.86, 0.13)
+	match genome.beak_style:
+		"hooked":
+			upper = _join([_curve(Vector2(0.8, -0.28), Vector2(1.45, -0.35), Vector2(1.62, 0.05)),
+				_curve(Vector2(1.62, 0.05), Vector2(1.62, 0.28), Vector2(1.45, 0.3)),
+				_curve(Vector2(1.45, 0.3), Vector2(1.42, 0.12), Vector2(0.88, 0.12))])
+			lower = _join([_curve(Vector2(0.88, 0.15), Vector2(1.2, 0.16), Vector2(1.36, 0.2)),
+				_curve(Vector2(1.36, 0.2), Vector2(1.1, 0.34), Vector2(0.88, 0.34))])
+		"long":
+			upper = _join([_curve(Vector2(0.84, -0.17), Vector2(1.6, -0.08), Vector2(2.45, 0.1)),
+				_curve(Vector2(2.45, 0.1), Vector2(1.6, 0.08), Vector2(0.86, 0.1))])
+			lower = _join([_curve(Vector2(0.86, 0.13), Vector2(1.6, 0.14), Vector2(2.35, 0.14)),
+				_curve(Vector2(2.35, 0.14), Vector2(1.6, 0.3), Vector2(0.86, 0.32))])
+			nostril = Vector2(1.05, -0.02)
+		"duck":
+			upper = _join([_curve(Vector2(0.82, -0.17), Vector2(1.3, -0.12), Vector2(1.7, -0.04)),
+				_curve(Vector2(1.7, -0.02), Vector2(1.86, 0.06), Vector2(1.72, 0.12)),
+				_curve(Vector2(1.72, 0.12), Vector2(1.3, 0.1), Vector2(0.86, 0.12))])
+			lower = _join([_curve(Vector2(0.86, 0.14), Vector2(1.3, 0.15), Vector2(1.68, 0.16)),
+				_curve(Vector2(1.68, 0.16), Vector2(1.76, 0.28), Vector2(1.55, 0.3)),
+				_curve(Vector2(1.55, 0.3), Vector2(1.2, 0.32), Vector2(0.86, 0.32))])
+			nostril = Vector2(1.05, 0.0)
+		_:
+			upper = _join([_curve(Vector2(0.82, -0.22), Vector2(1.25, -0.2), Vector2(1.55, 0.1)),
+				_curve(Vector2(1.55, 0.1), Vector2(1.2, 0.08), Vector2(0.88, 0.1))])
+			lower = _join([_curve(Vector2(0.88, 0.14), Vector2(1.25, 0.16), Vector2(1.42, 0.16)),
+				_curve(Vector2(1.42, 0.16), Vector2(1.15, 0.32), Vector2(0.88, 0.34))])
+	# The lower half swings down from its hinge when the beak opens.
+	var swung := PackedVector2Array()
+	for point in lower:
+		swung.append(hinge + (point - hinge).rotated(open * 0.35))
+	_draw_shape(_beak_place(swung, center, size, Vector2.ZERO, BEAK_ROOT, 1.35), extra_color.darkened(0.15))
+	_draw_shape(_beak_place(upper, center, size, Vector2.ZERO, BEAK_ROOT, 1.35), extra_color)
+	draw_circle(center + (BEAK_ROOT + (nostril - BEAK_ROOT) * 1.35) * size, size * 0.045, line_color)
+
+
+# Where the beak meets the face in the side view; beaks grow outward from here.
+const BEAK_ROOT := Vector2(0.85, 0.05)
+
+
+func _beak_place(points: PackedVector2Array, center: Vector2, size: float, offset: Vector2,
+		root: Vector2, grow: float) -> PackedVector2Array:
+	var placed := PackedVector2Array()
+	for point in points:
+		placed.append(center + (root + (point + offset - root) * grow) * size)
+	return placed
 
 func _draw_plates() -> void:
 	var length := genome.torso_length
@@ -2175,3 +2356,310 @@ func _draw_sparkle(radii: Vector2, side: bool) -> void:
 		var color := Color(1.0, 1.0, 1.0, shine)
 		draw_line(point - Vector2(reach, 0.0), point + Vector2(reach, 0.0), color, 2.5, true)
 		draw_line(point - Vector2(0.0, reach), point + Vector2(0.0, reach), color, 2.5, true)
+
+
+
+# --- Stingers: a scorpion arch on land, a venom hook in the air, a barb underwater ---
+
+const STINGER_DARK := Color("3b3a4a")
+const STINGER_VENOM := Color("b38ad9")
+
+
+func _stinger_style() -> String:
+	if genome.tail_tip != "stinger":
+		return ""
+	if mode == "flyer":
+		return "hook"
+	if genome.habitat == "land":
+		return "scorpion"
+	return "barb"
+
+
+# The tail arches up and over the back in rounded segments, swaying as it
+# walks and jabbing forward now and then.
+func _draw_scorpion_tail(start: Vector2, forward: Vector2, down: Vector2, wave_speed: float) -> void:
+	var height := genome.torso_height
+	var radius := clampf(genome.tail_length * 0.5, height * 0.95, height * 1.5) * (1.0 + 0.03 * sin(time * wave_speed))
+	var center := start - down * radius
+	var jab := clampf(sin(time * 0.7) * 4.0 - 3.0, 0.0, 1.0)
+	var end_angle := deg_to_rad(305.0 + 8.0 * sin(time * 1.5) + 25.0 * jab)
+	var thick := maxf(genome.tail_thickness, 9.0)
+	var segments := 11
+	var spots: Array[Vector2] = []
+	for k in segments:
+		var a := lerpf(PI / 2.0, end_angle, float(k) / segments)
+		spots.append(center + (forward * cos(a) + down * sin(a)) * radius)
+	for k in segments:
+		draw_circle(spots[k], thick * (1.0 - 0.4 * k / segments) + 2.5, line_color)
+	for k in segments:
+		draw_circle(spots[k], thick * (1.0 - 0.4 * k / segments), body_color)
+	# The venom bulb and the curved needle at the end.
+	var bulb := thick * 1.4 + 6.0
+	var spot := center + (forward * cos(end_angle) + down * sin(end_angle)) * radius
+	_draw_rotated_ellipse(spot, bulb * 0.6, bulb * 0.5, forward.angle(), STINGER_VENOM)
+	var base := spot + forward * bulb * 0.4
+	_draw_shape(_join([
+		_curve(base - down * bulb * 0.3, base + forward * bulb * 1.1 - down * bulb * 0.1, base + forward * bulb * 0.9 + down * bulb * 1.1),
+		_curve(base + forward * bulb * 0.9 + down * bulb * 1.1, base + forward * bulb * 0.5 + down * bulb * 0.4, base + down * bulb * 0.3)]),
+		STINGER_DARK)
+
+
+# A shiny venom bulb at the tail tip with a hooked claw on top.
+func _draw_venom_hook(tip: Vector2, up: Vector2, outward: Vector2) -> void:
+	var bulb := genome.tail_thickness * 1.6 + 9.0
+	var center := tip + up * bulb * 0.55
+	_draw_rotated_ellipse(center, bulb * 0.6, bulb * 0.48, up.angle(), STINGER_VENOM)
+	draw_circle(center + up * bulb * 0.15 - outward * bulb * 0.15, bulb * 0.12, Color(1.0, 1.0, 1.0, 0.7))
+	var base := center + up * bulb * 0.5
+	var hook_tip := base + up * bulb * 1.2 - outward * bulb * 1.0
+	_draw_shape(_join([
+		_curve(base + outward * bulb * 0.28, base + up * bulb * 1.3 + outward * bulb * 0.2, hook_tip),
+		_curve(hook_tip, base + up * bulb * 0.7 - outward * bulb * 0.1, base - outward * bulb * 0.28)]), STINGER_DARK)
+	var drip := 0.5 + 0.5 * sin(time * 2.0)
+	draw_circle(hook_tip + up * -3.0, 2.5 + drip, Color(STINGER_VENOM, 0.8))
+
+
+# Where along the tail the barb takes over.
+func _barb_cut(points: PackedVector2Array) -> int:
+	return int(round((points.size() - 1) * 0.58))
+
+
+# How thick the tail is where the barb starts.
+func _barb_root_width(points: PackedVector2Array) -> float:
+	return lerpf(genome.tail_thickness, 4.0, float(_barb_cut(points)) / (points.size() - 1))
+
+
+# A jagged spike on the end of the tail. Its base is wider than the tail where
+# they meet, so it covers the tail's end, and it follows the tail's wave.
+func _draw_barb(points: PackedVector2Array, up: Vector2) -> void:
+	var cut := _barb_cut(points)
+	var root := points[cut]
+	var along := (root - points[cut - 2]).normalized()
+	var base := _barb_root_width(points) / 2.0 + 4.0  # Half the tail's width plus its outline.
+	var length := root.distance_to(points[points.size() - 1]) * 1.3 + genome.tail_thickness
+	var point := root + along * length
+	var tall := maxf(base * 1.9, genome.tail_thickness * 1.1 + 6.0)
+	var back := root - along * base * 0.8
+	var spike := PackedVector2Array([back + up * base])
+	for k in 5:  # Saw teeth along the top, shrinking toward the point.
+		var t := (k + 0.5) / 5.5
+		var at := root.lerp(point, t)
+		spike.append(at + up * lerpf(tall, base * 0.3, t))
+		spike.append(at + along * length * 0.06 + up * lerpf(base, base * 0.15, t))
+	spike.append(point)
+	spike.append(root + along * length * 0.3 - up * base)
+	spike.append(back - up * base)
+	_draw_shape(spike, Color("e8dcc0"))
+
+
+
+# --- Whiskers: cat whiskers on land, barbels in shallow water, glowing
+# feelers in the deep and curly whiskers for flyers ---
+
+func _whisker_style() -> String:
+	if mode == "flyer":
+		return "curly"
+	if genome.habitat == "land":
+		return "cat"
+	if "deep" in genome.path:
+		return "glow"
+	return "barbel"
+
+
+func _draw_whiskers(center: Vector2, size: float, front: bool) -> void:
+	var style := _whisker_style()
+	var anchor := center + Vector2(size * 0.95, size * 0.3)
+	if not front:
+		match genome.snout:
+			"snout":
+				anchor = center + Vector2(size * 1.35, size * 0.32)
+			"beak":
+				anchor = center + Vector2(size * 0.85, size * 0.05)
+			"trunk":
+				anchor = center + Vector2(size * 0.85, size * 0.15)
+	var sides: Array = [-1.0, 1.0] if front else [1.0]
+	# Every so often the whiskers give a quick twitch.
+	var twitch := clampf(sin(time * 1.3) * 5.0 - 4.0, 0.0, 1.0) * sin(time * 30.0) * 0.12
+	for side_value in sides:
+		var side: float = side_value
+		var root: Vector2 = center + Vector2(side * size * 0.3, size * 0.32) if front else anchor
+		var out := Vector2(side, 0.0)
+		match style:
+			"cat":
+				for k in 3:
+					var direction := out.rotated(((k - 1) * 0.35 + twitch) * side)
+					var start := root + Vector2(0.0, (k - 1) * size * 0.07)
+					var end := start + direction * size * 1.05
+					var bend := start + direction * size * 0.55 + Vector2(0.0, -size * 0.12)
+					draw_polyline(_curve(start, bend, end, 8), line_color, 2.2, true)
+			"curly":
+				for k in 2:
+					var direction := out.rotated((k - 0.5) * 0.5 * side)
+					var spring := 1.0 + sin(time * 6.0 + k) * 0.08  # Boing.
+					var start := root + Vector2(0.0, (k - 0.5) * size * 0.14)
+					var end := start + direction * size * 0.75 * spring
+					var radius := size * 0.16
+					var hub := end + direction.rotated(-PI / 2.0 * side) * radius
+					var first := (end - hub).angle()
+					var whisker := PackedVector2Array([start, end])
+					for i in range(1, 30):
+						whisker.append(hub + Vector2.from_angle(first - i * 0.35 * side) * radius * (1.0 - i / 34.0))
+					draw_polyline(whisker, line_color, 2.4, true)
+			"barbel":
+				for k in 2:
+					var start := root + Vector2(-side * k * size * 0.15, size * 0.12)
+					var sway := sin(time * 1.8 + k + side) * size * 0.12
+					var length := size * (1.0 - k * 0.25)
+					var end := start + Vector2(side * size * 0.35 + sway, length)
+					var bend := start + Vector2(side * size * 0.45, length * 0.2)
+					var fill := body_color.darkened(0.08)
+					_draw_tube(_curve(start, bend, end, 8), size * 0.13, size * 0.07, fill)
+					draw_circle(end, size * 0.07 + 2.0, line_color)
+					draw_circle(end, size * 0.07, fill)
+			"glow":
+				for k in 3:
+					var direction := out.rotated(((k - 1) * 0.4 - 0.2) * side)
+					var start := root + Vector2(0.0, (k - 1) * size * 0.06)
+					var end := start + direction * size * 0.95 + Vector2(0.0, sin(time * 1.5 + k) * size * 0.08)
+					var bend := start + direction * size * 0.5 + Vector2(0.0, size * 0.12)
+					draw_polyline(_curve(start, bend, end, 8), line_color, 2.0, true)
+					var pulse := 0.5 + 0.5 * sin(time * 2.5 + k * 1.7)
+					draw_circle(end, size * 0.16 * (1.0 + pulse * 0.5), Color(1.0, 0.82, 0.4, 0.2 * pulse))
+					draw_circle(end, size * 0.06 + 1.5, line_color)
+					draw_circle(end, size * 0.06, Color("ffd166").lerp(Color.WHITE, pulse * 0.4))
+	# Cat whiskers grow from a puffy muzzle pad with a little pink nose.
+	if style == "cat" and genome.snout != "beak" and genome.snout != "trunk":
+		var pad := body_color.lightened(0.15)
+		var nose := Color("e58aa0")
+		if front:
+			for side in [-1.0, 1.0]:
+				var spot := center + Vector2(side * size * 0.13, size * 0.24)
+				_draw_rotated_ellipse(spot, size * 0.15, size * 0.11, 0.0, pad)
+				draw_circle(spot + Vector2(side * size * 0.04, 0.0), size * 0.022, line_color)
+			_draw_rotated_ellipse(center + Vector2(0.0, size * 0.13), size * 0.08, size * 0.06, 0.0, nose)
+		else:
+			_draw_rotated_ellipse(anchor, size * 0.26, size * 0.2, 0.0, pad)
+			for dot in [Vector2(-0.08, -0.05), Vector2(0.02, -0.08), Vector2(-0.04, 0.06), Vector2(0.06, 0.03)]:
+				draw_circle(anchor + dot * size, size * 0.022, line_color)
+			_draw_rotated_ellipse(anchor + Vector2(size * 0.2, -size * 0.12), size * 0.08, size * 0.06, 0.0, nose)
+
+
+
+# How far right the edge of an oval reaches at a given height, pulled in a
+# little so things drawn there stay inside the outline.
+func _edge_x(center: Vector2, rx: float, ry: float, y: float) -> float:
+	return center.x + rx * sqrt(maxf(1.0 - pow(y / ry, 2), 0.0)) * 0.93
+
+
+func _bezier(a: Vector2, b: Vector2, c: Vector2, d: Vector2, steps: int = 12) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in steps + 1:
+		var t := float(i) / steps
+		var u := 1.0 - t
+		points.append(a * u * u * u + b * 3.0 * u * u * t + c * 3.0 * u * t * t + d * t * t * t)
+	return points
+
+
+# --- Tusks: walrus tusks in shallow water, a narwhal tusk in the deep,
+# mammoth tusks on giants, boar tusks on other land creatures and the
+# original curve on flyers ---
+
+func _tusk_style() -> String:
+	if genome.habitat != "land":
+		return "narwhal" if "deep" in genome.path else "walrus"
+	if mode == "flyer":
+		return "curve"
+	if "giant" in genome.path:
+		return "mammoth"
+	return "boar"
+
+
+func _draw_tusks(size: float, mouth: Vector2, front: bool, face: Vector2) -> void:
+	var reach := size * genome.tusk_size
+	var style := _tusk_style()
+	if style == "narwhal":
+		_draw_narwhal_tusk(size, mouth, front, face, reach)
+		return
+	var sides: Array = [-1.0, 1.0] if front else [1.0]
+	for side_value in sides:
+		var side: float = side_value
+		var points: PackedVector2Array
+		var thick := size * 0.2
+		if front:
+			var base := mouth + Vector2(side * size * 0.3, 0.0)
+			match style:
+				"walrus":
+					var sway := sin(time * 1.5) * reach * 0.03
+					points = _bezier(base, base + Vector2(side * reach * 0.05, reach * 0.5),
+						base + Vector2(side * reach * 0.08 + sway, reach * 1.0), base + Vector2(side * reach * 0.04 + sway, reach * 1.4))
+				"boar":
+					var r := reach * 0.6
+					points = _bezier(base, base + Vector2(side * r * 0.35, r * 0.15),
+						base + Vector2(side * r * 0.55, -r * 0.1), base + Vector2(side * r * 0.4, -r * 0.6))
+					thick = size * 0.18
+				"mammoth":
+					var r := reach * 0.9
+					points = _bezier(base, base + Vector2(side * r * 0.3, r * 1.0),
+						base + Vector2(side * r * 1.3, r * 0.9), base + Vector2(side * r * 1.2, -r * 0.2))
+					thick = size * 0.24
+				_:
+					points = _bezier(base, base + Vector2(side * reach * 0.2, reach * 0.5),
+						base + Vector2(side * reach * 0.55, reach * 0.55), base + Vector2(side * reach * 0.75, reach * 0.3))
+		else:
+			match style:
+				"walrus":
+					var base := mouth + Vector2(-size * 0.25, -size * 0.02)
+					var sway := sin(time * 1.5) * reach * 0.03
+					points = _bezier(base, base + Vector2(reach * 0.06, reach * 0.5),
+						base + Vector2(reach * 0.03 + sway, reach * 1.0), base + Vector2(-reach * 0.06 + sway, reach * 1.4))
+				"boar":
+					var base := mouth + Vector2(-size * 0.1, size * 0.05)
+					var r := reach * 0.6
+					points = _bezier(base, base + Vector2(r * 0.35, r * 0.15), base + Vector2(r * 0.55, -r * 0.1), base + Vector2(r * 0.4, -r * 0.6))
+					thick = size * 0.18
+				"mammoth":
+					var base := mouth + Vector2(-size * 0.3, 0.0)
+					var r := reach * 0.9
+					points = _bezier(base, base + Vector2(r * 0.15, r * 1.1), base + Vector2(r * 1.5, r * 0.95), base + Vector2(r * 1.3, -r * 0.25))
+					thick = size * 0.24
+				_:
+					var base := mouth + Vector2(-size * 0.3, 0.0)
+					points = _bezier(base, base + Vector2(reach * 0.35, reach * 0.45),
+						base + Vector2(reach * 0.85, reach * 0.25), base + Vector2(reach * 1.05, -reach * 0.05))
+		_draw_tube(points, thick, size * 0.05, TUSK_COLOR)
+
+
+# One long, spiraled tusk pointing forward, like a narwhal's.
+func _draw_narwhal_tusk(size: float, mouth: Vector2, front: bool, face: Vector2, reach: float) -> void:
+	if front:
+		# Pointing at the camera, it shows as a short spiraled cone.
+		var base := mouth + Vector2(0.0, -size * 0.3)
+		var tip := base + Vector2(0.0, -reach * 0.5)
+		var w := size * 0.12
+		_draw_shape(PackedVector2Array([base + Vector2(-w, 0.0), tip, base + Vector2(w, 0.0)]), TUSK_COLOR)
+		for k in range(1, 4):
+			var t := k / 4.0
+			var at := base.lerp(tip, t)
+			draw_line(at + Vector2(-w * (1.0 - t), 2.0), at + Vector2(w * (1.0 - t), -2.0), line_color, 1.5, true)
+		return
+	var start := (face + Vector2(size * 0.95, -size * 0.05)) if face != Vector2.INF else mouth + Vector2(0.0, -size * 0.4)
+	var tip := start + Vector2(reach * 1.6, -reach * 0.25)
+	var along := (tip - start).normalized()
+	var across := along.rotated(PI / 2.0) * size * 0.09
+	_draw_shape(PackedVector2Array([start - across, tip, start + across]), TUSK_COLOR)
+	for k in range(1, 7):  # The spiral grooves.
+		var t := k / 7.0
+		var at := start.lerp(tip, t)
+		draw_line(at - across * (1.0 - t) - along * 3.0, at + across * (1.0 - t) + along * 3.0, line_color, 1.5, true)
+
+
+# The tail's points with a curl added on the end, curling up and over.
+# Direction 1 curls one way (side view), -1 the other (front view).
+func _with_curl(points: PackedVector2Array, direction: float = 1.0) -> PackedVector2Array:
+	var tip := points[points.size() - 1]
+	var radius := genome.tail_thickness * 1.4 + 8.0
+	var middle := tip + Vector2(0.0, -radius)
+	var curled := PackedVector2Array(points)
+	for k in range(1, 14):
+		curled.append(middle + Vector2.from_angle(PI / 2.0 + k * 0.45 * direction) * radius * (1.0 - k / 18.0))
+	return curled

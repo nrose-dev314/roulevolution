@@ -75,7 +75,6 @@ const MUTATIONS := {
 	"camouflage": {"label": "Camouflage", "weight": 2},
 	"backflips": {"label": "Backflips", "weight": 2},
 	"sleepy": {"label": "Sleepy", "weight": 2},
-	"rolling": {"label": "Rolling", "weight": 2},
 	"snail_shell": {"label": "Snail Shell", "weight": 2},
 	"extra_arms": {"label": "Extra Arms", "weight": 2},
 	"centipede": {"label": "Centipede", "weight": 2},
@@ -129,7 +128,7 @@ const PATH_POOLS := {
 	"land": ["land_legs", "land_bug", "land_tentacles", "land_upright", "land_slither"],
 	"water": ["water_fins", "water_streamline", "water_jelly", "water_squid", "water_shell"],
 	"ground": ["horns", "long_legs", "spikes", "big_ears", "shell", "tentacles", "antlers", "hopping", "claws",
-		"hump", "tusks", "mane", "rolling", "stripes", "fire_breath", "snail_shell", "centipede", "long_body", "wheels", "nose_horn", "moss", "dig", "glide", "tiny_legs", "scales"],
+		"hump", "tusks", "mane", "stripes", "fire_breath", "snail_shell", "centipede", "long_body", "wheels", "nose_horn", "moss", "dig", "glide", "tiny_legs", "scales"],
 	"sky": ["wings_feather", "wings_bat", "wings_insect"],
 	"deep": ["glow", "lure", "big_eyes", "more_arms", "inflate", "gills", "bubbles", "fangs", "camouflage", "big_mouth", "hammerhead", "jet"],
 	"reef": ["shell", "spikes", "claws", "inflate", "crest", "frill", "stripes", "gills", "rainbow", "bubbles", "polka_dots", "zigzags", "sparkle", "jet", "snail_shell"],
@@ -151,7 +150,7 @@ const HABITAT_POOLS := {
 	"land": ["legs", "long_legs", "stand_upright", "trunk", "big_ears", "beak", "antennae", "fluffy",
 		"tentacles", "long_neck", "horns", "whiskers", "shell", "long_tail", "spikes",
 		"claws", "antlers", "back_sail", "frill", "hopping", "crest",
-		"stripes", "hump", "tusks", "mane", "stinger", "tongue", "fangs", "rolling", "fire_breath", "snail_shell", "extra_arms", "centipede", "long_body", "wheels", "tail_curl", "plates", "pouch",
+		"stripes", "hump", "tusks", "mane", "stinger", "tongue", "fangs", "fire_breath", "snail_shell", "extra_arms", "centipede", "long_body", "wheels", "tail_curl", "plates", "pouch",
 		"big_mouth", "nose_horn", "hammerhead", "polka_dots", "zigzags", "scales", "moss", "sparkle", "dig", "glide", "tiny_legs"],
 	"water": ["streamline", "lure", "more_arms", "glow", "long_neck", "horns",
 		"whiskers", "shell", "long_tail", "spikes", "big_eyes",
@@ -181,7 +180,7 @@ const NEEDS_HEAD := ["long_neck", "horns", "trunk", "big_ears", "beak", "eye_sta
 
 # Fur only makes sense on land and in the cell stage; water creatures stay smooth.
 const LAND_ONLY := ["fluffy", "legs", "long_legs", "stand_upright", "tentacles", "trunk", "big_ears", "beak", "antennae",
-	"hopping", "antlers", "mane", "rolling", "fire_breath", "centipede", "wheels", "dig", "glide", "tiny_legs"]
+	"hopping", "antlers", "mane", "fire_breath", "centipede", "wheels", "dig", "glide", "tiny_legs"]
 
 # Only makes sense underwater (or as a cell, before the first branch).
 const WATER_ONLY := ["gills", "bubbles", "jet"]
@@ -253,18 +252,14 @@ static func get_label(slice: String) -> String:
 # Applies a wheel slice to the genome and returns a short description.
 static func apply(slice: String, genome: Genome, rng: RandomNumberGenerator) -> String:
 	var mutation := slice
-	var intro := ""
 	if "|" in slice:
 		var choice := slice.get_slice("|", 0)
 		mutation = slice.get_slice("|", 1)
 		genome.path = choice if genome.path == "" else genome.path + "/" + choice
-		intro = PATH_TEXT.get(choice, "")
 	var text := _apply(mutation, genome, rng)
 	genome.history = genome.history + [mutation]
 	_limit(genome)
-	if intro == "":
-		return text
-	return intro + " · " + text
+	return text  # Just what it gained.
 
 
 # Small natural changes that come with millions of years passing.
@@ -495,6 +490,7 @@ static func _apply(mutation: String, g: Genome, rng: RandomNumberGenerator) -> S
 			g.torso_length = size * 1.2
 			g.torso_height = size * 0.6
 			g.shell = true
+			g.inflates = false  # The shell takes over from puffing up.
 			g.flippers = true
 			_ensure_head(g)
 			g.neck_angle = -0.2
@@ -625,6 +621,14 @@ static func _apply(mutation: String, g: Genome, rng: RandomNumberGenerator) -> S
 			_ensure_head(g)
 			if g.snout != "beak":
 				g.snout = "beak"
+				g.beak_style = ["short", "hooked", "long", "duck"][rng.randi_range(0, 3)]
+				match g.beak_style:
+					"hooked":
+						return "Grew a sharp hooked beak"
+					"long":
+						return "Grew a long pointy beak"
+					"duck":
+						return "Grew a flat duck bill"
 				return "Grew a beak"
 		"horns":
 			_ensure_head(g)
@@ -661,7 +665,7 @@ static func _apply(mutation: String, g: Genome, rng: RandomNumberGenerator) -> S
 				g.spike_length = rng.randf_range(0.12, 1.1)
 				return "Grew spikes"
 		"shell":
-			if not g.shell:
+			if not g.shell and not g.inflates:
 				g.shell = true
 				return "Grew a tough shell"
 		"fluffy":
@@ -722,7 +726,8 @@ static func _apply(mutation: String, g: Genome, rng: RandomNumberGenerator) -> S
 				g.crest_size = rng.randf_range(0.6, 2.0)
 				return "Grew a feathery crest" if g.crest_type == "feather" else "Grew a spiky mohawk"
 		"inflate":
-			if not g.inflates and g.body_shape == "oval":
+			# A rigid shell can't puff up, so shelled creatures never inflate.
+			if not g.inflates and not g.shell and not g.snail_shell and g.body_shape == "oval":
 				g.inflates = true
 				return "Learned to puff up like a balloon"
 		"hopping":
@@ -810,7 +815,7 @@ static func _apply(mutation: String, g: Genome, rng: RandomNumberGenerator) -> S
 				g.rolling = true
 				return "Learned to curl up and roll"
 		"snail_shell":
-			if not g.snail_shell and not g.shell and g.body_shape == "oval":
+			if not g.snail_shell and not g.shell and not g.inflates and g.body_shape == "oval":
 				g.snail_shell = true
 				return "Grew a spiral snail shell"
 		"extra_arms":
@@ -938,6 +943,8 @@ static func _apply(mutation: String, g: Genome, rng: RandomNumberGenerator) -> S
 				g.leg_length = new_size * rng.randf_range(0.3, 1.6)
 			if g.wing_size > 0.0:
 				g.wing_type = ["feather", "bat", "insect"][rng.randi_range(0, 2)]
+			if g.snout == "beak":
+				g.beak_style = ["short", "hooked", "long", "duck"][rng.randi_range(0, 3)]
 			return "Went through a total metamorphosis!"
 		"twins":
 			if not g.twin:

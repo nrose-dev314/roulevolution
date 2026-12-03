@@ -125,7 +125,8 @@ const PALETTES: Array[Dictionary] = [
 @export var gliding: bool = false  # Skin flaps; leaps and glides.
 @export var yawning: bool = false
 @export var googly: bool = false  # Pupils rattle around loosely.
-@export var twin: bool = false  # A full-size twin follows along.
+@export var twin: bool = false
+@export var beak_style: String = "short"  # short, hooked, long or duck  # A full-size twin follows along.
 
 # Wheel history, so the same options don't keep coming up.
 @export var history: Array = []  # Every mutation this lineage has taken.

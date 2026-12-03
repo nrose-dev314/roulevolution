@@ -19,6 +19,13 @@ const ATMOSPHERES := ["clear", "clear", "clear", "toxic", "eclipse"]
 const CLIMATES := ["mild", "mild", "cold", "hot"]
 const CLIMATE_NAMES := {"mild": "", "cold": "Frozen ", "hot": "Scorching "}
 const WATER_HUES := [0.48, 0.55, 0.6, 0.92, 0.38, 0.75]
+# Biomes add their own ground, details and effects. "open" is the plain version.
+const LAND_BIOMES := {"open": 3.0, "swamp": 1.0, "volcanic": 1.0, "forest": 1.0, "cave": 1.0, "tundra": 1.0,
+	"canyon": 1.0, "beach": 1.0}
+const BIOME_NAMES := {"swamp": "Swamp", "volcanic": "Volcanoes", "forest": "Forest", "cave": "Caves",
+	"tundra": "Tundra", "canyon": "Canyon", "beach": "Shores"}
+const WATER_BIOMES := {"open": 2.0, "kelp": 1.0, "iceberg": 1.0, "vents": 1.0}
+const SKY_BIOMES := {"open": 2.0, "clouds": 1.0, "gas_giant": 1.0}
 
 # Time of day moves along this loop over a lineage.
 const TIMES := ["dawn", "day", "day", "sunset", "night", "night"]
@@ -33,6 +40,8 @@ var time_of_day := "day"
 var time_index := 1
 var weather := "clear"
 var particles: Array[Vector2] = []  # Raindrops, snowflakes, leaves and so on.
+var ambient: Array[Vector2] = []  # Biome extras: falling leaves, embers, fireflies, cave dust.
+var maturity := 1.0  # 0 = a young, barren world; 1 = lush and full of life.
 var terrain_seed := 0.0
 var islands: Array[Vector3] = []  # Floating islands: x, y and size.
 var time := 0.0
@@ -85,6 +94,9 @@ func setup(seed_value: int) -> void:
 	islands.clear()
 	for i in 3:
 		islands.append(Vector3(size.x * (i + 0.2 + rng.randf() * 0.6) / 3.0, size.y * rng.randf_range(0.25, 0.45), rng.randf_range(0.7, 1.3)))
+	ambient.clear()
+	for i in 40:
+		ambient.append(Vector2(rng.randf() * size.x, rng.randf() * size.y))
 	time_index = rng.randi_range(0, TIMES.size() - 1)
 	time_of_day = TIMES[time_index]
 	weather = "clear"
@@ -93,6 +105,16 @@ func setup(seed_value: int) -> void:
 func _make_planet() -> Dictionary:
 	var climate: String = CLIMATES[rng.randi_range(0, CLIMATES.size() - 1)]
 	var terrain: String = TERRAINS[rng.randi_range(0, TERRAINS.size() - 1)]
+	var land_biome := _weighted_pick(LAND_BIOMES)
+	var water_biome := _weighted_pick(WATER_BIOMES)
+	var sky_biome := _weighted_pick(SKY_BIOMES)
+	# Some biomes only make sense in some climates.
+	if land_biome == "tundra":
+		climate = "cold"
+	elif land_biome == "volcanic" and climate == "cold":
+		climate = "hot"
+	if water_biome == "iceberg" and climate == "hot":
+		water_biome = "kelp"
 	var flora_kind: String = FLORAS[rng.randi_range(0, FLORAS.size() - 1)]
 	var hue := rng.randf()
 	if climate == "hot":
@@ -108,8 +130,12 @@ func _make_planet() -> Dictionary:
 	if rng.randf() < 0.3:
 		sky_hue = fposmod(sky_hue + 0.5, 1.0)  # Sometimes a sky in a clashing color.
 	return {
-		"name": "%s%s %s %s" % [CLIMATE_NAMES[climate], _color_name(hue), FLORA_NAMES[flora_kind], TERRAIN_NAMES[terrain]],
+		"name": "%s%s %s %s" % [CLIMATE_NAMES[climate], _color_name(hue), FLORA_NAMES[flora_kind],
+			BIOME_NAMES.get(land_biome, TERRAIN_NAMES[terrain])],
 		"climate": climate,
+		"land_biome": land_biome,
+		"water_biome": water_biome,
+		"sky_biome": sky_biome,
 		"terrain": terrain,
 		"flora": flora_kind,
 		"sky_object": SKY_OBJECTS[rng.randi_range(0, SKY_OBJECTS.size() - 1)],
@@ -154,6 +180,14 @@ func roll_conditions(first: bool) -> void:
 		weather = "snow"
 	if weather == "snow" and climate == "hot":
 		weather = "ash"
+	if _shows_land():
+		var biome := _land_biome()
+		if biome == "cave":
+			weather = "clear"  # No weather underground; drips instead.
+		elif biome == "volcanic" and rng.randf() < 0.35:
+			weather = "ash"
+		elif biome == "swamp" and rng.randf() < 0.3:
+			weather = "fog"
 	var size := get_viewport_rect().size
 	particles.clear()
 	for i in 90:
@@ -170,6 +204,54 @@ func _weighted_pick(table: Dictionary) -> String:
 		if roll <= 0.0:
 			return key
 	return "clear"
+
+
+# The land biome for the current scene. Flyers never fly inside a cave.
+func _land_biome() -> String:
+	var biome: String = planet["land_biome"]
+	if scene == "sky" and biome == "cave":
+		return "open"
+	return biome
+
+
+# True when the scene shows land (on the ground, or in an open sky above it).
+func _shows_land() -> bool:
+	return scene == "land" or (scene == "sky" and planet["sky_biome"] == "open")
+
+
+# Young worlds look bare and dusty; they fill in with color as life spreads.
+func _barren(color: Color) -> Color:
+	return color.lerp(Color("7a6a5c"), clampf(0.55 - maturity * 0.9, 0.0, 0.55))
+
+
+func _hills_color() -> Color:
+	var color := Color(planet["hills"])
+	match _land_biome():
+		"volcanic":
+			color = color.lerp(Color("3a3030"), 0.55)
+		"tundra":
+			color = Color("dfe9f5").lerp(color, 0.2)
+		"canyon":
+			color = color.lerp(Color("b5653a"), 0.45)
+		"swamp":
+			color = color.lerp(Color("4f5a35"), 0.35)
+	return _lit(_barren(color))
+
+
+func _ground_color() -> Color:
+	var color := Color(planet["ground"])
+	match _land_biome():
+		"swamp":
+			color = color.lerp(Color("4a4a2e"), 0.5)
+		"volcanic":
+			color = color.lerp(Color("2b2626"), 0.65)
+		"tundra":
+			color = Color("e6eef7").lerp(color, 0.15)
+		"beach":
+			color = Color("e8d49a").lerp(color, 0.25)
+		"canyon":
+			color = color.lerp(Color("a0522d"), 0.35)
+	return _lit(_barren(color))
 
 
 func is_night() -> bool:
@@ -225,6 +307,12 @@ func _sky_colors() -> Array[Color]:
 	return colors
 
 
+# Whether there's solid ground to land and walk on. Above the clouds or inside
+# a gas giant, flyers stay in the air.
+func has_ground() -> bool:
+	return not (scene == "sky" and planet["sky_biome"] != "open")
+
+
 func ground_y() -> float:
 	var height := get_viewport_rect().size.y
 	return height * 0.9 if scene == "sky" else height * 0.8
@@ -260,6 +348,7 @@ func _process(delta: float) -> void:
 			cloud.x = -150.0
 		clouds[i] = cloud
 	_move_particles(delta, size)
+	_move_ambient(delta, size)
 	queue_redraw()
 
 
@@ -292,8 +381,11 @@ func _draw() -> void:
 	var size := get_viewport_rect().size
 	if _underwater():
 		_draw_water(size)
+	elif scene == "sky" and planet["sky_biome"] != "open":
+		_draw_sky_biome(size)
 	else:
 		_draw_land(size)
+	_draw_ambient(size)
 	_draw_weather(size)
 
 
@@ -312,6 +404,10 @@ func _draw_water(size: Vector2) -> void:
 	elif scene == "reef":
 		top = top.lightened(0.2)
 		bottom = bottom.lightened(0.15)
+	var water_biome: String = planet["water_biome"]
+	if water_biome == "iceberg" and scene != "deep":
+		top = top.lerp(Color("bfe6ff"), 0.3)
+		bottom = bottom.lerp(Color("163a5a"), 0.3)
 	_draw_gradient(Rect2(Vector2.ZERO, size), top, bottom)
 	var floor_y := size.y * 0.88
 	if scene == "deep":
@@ -319,12 +415,18 @@ func _draw_water(size: Vector2) -> void:
 			_draw_deep_glows(size, detail)
 	elif not is_night():
 		_draw_light_rays(size, detail)
+	if water_biome == "iceberg" and scene != "deep":
+		_draw_icebergs(size)
 	if show_life:
 		_draw_fish_schools(size, bottom.lerp(top, 0.3).darkened(0.25))
 
-	# Swaying plants growing from the sea floor.
-	for k in 7:
-		var base_x := size.x * (k + 0.5) / 7.0
+	# Swaying plants growing from the sea floor. Fewer on a young world.
+	var plant_count := clampi(int(ceil(7.0 * clampf((maturity + 0.1) / 0.6, 0.3, 1.0))), 2, 7)
+	if water_biome == "kelp" and scene != "deep":
+		_draw_kelp_forest(size, floor_y, plant_color, top)
+		plant_count = 0
+	for k in plant_count:
+		var base_x := size.x * (k + 0.5) / plant_count
 		# Roots start a little below the sand, so the plant never floats.
 		var base_y := _floor_at(base_x, floor_y) + 14.0
 		var height := 134.0 + (k % 3) * 40.0
@@ -344,7 +446,10 @@ func _draw_water(size: Vector2) -> void:
 	draw_colored_polygon(sea_floor, sand)
 	_draw_floor_things(floor_y, sand, detail)
 	if scene == "deep":
-		_draw_vent(floor_y, sand, detail)
+		if water_biome == "vents":
+			_draw_vent_field(size, floor_y, sand, detail)
+		else:
+			_draw_vent(floor_y, sand, detail)
 	if scene == "reef":
 		_draw_coral(size, floor_y)
 		_draw_anemones(size, floor_y)
@@ -358,10 +463,85 @@ func _draw_water(size: Vector2) -> void:
 
 func _draw_land(size: Vector2) -> void:
 	var ground := ground_y()
+	var biome := _land_biome()
+	if biome == "cave":
+		_draw_cave(size, ground)
+		return
 	var sky := _sky_colors()
 	_draw_gradient(Rect2(0.0, 0.0, size.x, ground), sky[0], sky[1])
 	var detail: Color = planet["detail"]
+	_draw_sky_above(size)
 
+	match biome:
+		"canyon":
+			_draw_canyon(size, ground)
+		"beach":
+			_draw_beach_sea(size, ground)
+		"volcanic":
+			_draw_volcano(size, ground)
+			_draw_terrain(size, ground)
+		"forest":
+			_draw_mountains(size, ground)
+			_draw_tree_row(size, ground, true)
+			_draw_terrain(size, ground)
+			_draw_tree_row(size, ground, false)
+			if not is_night():
+				_draw_forest_beams(size, ground)
+		"swamp":
+			_draw_mountains(size, ground)
+			_draw_terrain(size, ground)
+			_draw_willows(size, ground)
+		"tundra":
+			_draw_mountains(size, ground)
+			_draw_ice_spires(size, ground, true)
+			_draw_terrain(size, ground)
+		_:
+			_draw_mountains(size, ground)
+			_draw_terrain(size, ground)
+	if maturity < 0.4:
+		_draw_steam(size, ground)
+
+	# Plants spread as the world matures: small ones first, big ones later.
+	var shown := int(ceil(flora.size() * clampf((maturity - 0.1) / 0.5, 0.2, 1.0)))
+	for i in mini(shown, flora.size()):
+		var plant := flora[i]
+		_draw_flora(Vector2(plant.x, ground + 4.0), plant.y * (0.75 if scene == "sky" else 1.0), plant.z, detail)
+
+	var ground_color := _ground_color()
+	draw_rect(Rect2(0.0, ground, size.x, size.y - ground), ground_color)
+	match biome:
+		"swamp":
+			_draw_swamp_ground(size, ground, ground_color)
+		"volcanic":
+			_draw_lava_cracks(size, ground)
+		"tundra":
+			_draw_tundra_ground(size, ground)
+		"beach":
+			_draw_beach_ground(size, ground, ground_color)
+		_:
+			var grass_color := ground_color.lerp(detail, 0.35)
+			for i in 48:
+				var x := size.x * i / 48.0 + 8.0
+				draw_line(Vector2(x, ground), Vector2(x + 4.0, ground - 10.0), grass_color, 3.0, true)
+	for rock in rocks:
+		_draw_rock(Vector2(rock.x, ground + 6.0), rock.y, rock.z, ground_color.darkened(0.25), detail)
+	if biome == "forest":
+		for i in 30:  # Fallen leaves.
+			var x := fposmod(i * 131.0 + terrain_seed * 9.0, size.x)
+			draw_circle(Vector2(x, ground + 12.0 + (i % 5) * 12.0), 3.0, _lit(Color(planet["plant"])).lerp(Color("b5651d"), 0.5))
+	# Little flowers dotted along the ground; many more once the world is lush.
+	if biome != "volcanic" and biome != "tundra":
+		var flowers := 14 if maturity < 0.7 else 34
+		for i in flowers:
+			var x := fposmod(i * 197.0 + rocks.size() * 61.0, size.x)
+			var y := ground + 18.0 + (i % 4) * 14.0
+			draw_circle(Vector2(x, y), 4.0, ground_color.lerp(detail, 0.6))
+			draw_circle(Vector2(x, y), 1.8, ground_color.lerp(_lit(planet["plant"]), 0.5))
+
+
+# Stars, aurora, sky objects, sun or moon, clouds and birds.
+func _draw_sky_above(size: Vector2) -> void:
+	var detail: Color = planet["detail"]
 	if is_night():
 		for i in stars.size():
 			var twinkle := 0.4 + 0.4 * sin(time * (1.0 + i % 5 * 0.4) + i)
@@ -370,7 +550,6 @@ func _draw_land(size: Vector2) -> void:
 			_draw_aurora(size)
 	_draw_sky_object(size, detail)
 	_draw_sun_or_moon(size, detail)
-
 	var cloud_color := Color(detail, 0.6)
 	if is_night():
 		cloud_color = Color(detail.darkened(0.6), 0.4)
@@ -379,34 +558,14 @@ func _draw_land(size: Vector2) -> void:
 	for cloud in clouds:
 		_draw_ellipse(cloud, 70.0, 22.0, cloud_color)
 		_draw_ellipse(cloud + Vector2(35.0, -12.0), 45.0, 20.0, cloud_color)
-
 	if show_life and not is_night():
 		_draw_flock(size, _lit(planet["hills"]).darkened(0.3))
-	_draw_mountains(size, ground)
-	_draw_terrain(size, ground)
-	for plant in flora:
-		_draw_flora(Vector2(plant.x, ground + 4.0), plant.y * (0.75 if scene == "sky" else 1.0), plant.z, detail)
-
-	var ground_color := _lit(planet["ground"])
-	draw_rect(Rect2(0.0, ground, size.x, size.y - ground), ground_color)
-	var grass_color := ground_color.lerp(detail, 0.35)
-	for i in 48:
-		var x := size.x * i / 48.0 + 8.0
-		draw_line(Vector2(x, ground), Vector2(x + 4.0, ground - 10.0), grass_color, 3.0, true)
-	for rock in rocks:
-		_draw_rock(Vector2(rock.x, ground + 6.0), rock.y, rock.z, ground_color.darkened(0.25), detail)
-	# Little flowers or pebbles dotted along the ground.
-	for i in 14:
-		var x := fposmod(i * 197.0 + rocks.size() * 61.0, size.x)
-		var y := ground + 18.0 + (i % 4) * 14.0
-		draw_circle(Vector2(x, y), 4.0, ground_color.lerp(detail, 0.6))
-		draw_circle(Vector2(x, y), 1.8, ground_color.lerp(_lit(planet["plant"]), 0.5))
 
 
 # --- Planet parts: land shapes, sky objects and plants ---
 
 func _draw_terrain(size: Vector2, ground: float) -> void:
-	var color := _lit(planet["hills"])
+	var color := _hills_color()
 	var points := PackedVector2Array()
 	var terrain: String = planet["terrain"]
 	for i in 61:
@@ -450,7 +609,7 @@ func _draw_islands(color: Color) -> void:
 
 # A far-off mountain range behind the land.
 func _draw_mountains(size: Vector2, ground: float) -> void:
-	var color := _lit(planet["hills"]).lerp(_sky_colors()[1], 0.55)
+	var color := _hills_color().lerp(_sky_colors()[1], 0.55)
 	var points := PackedVector2Array()
 	for i in 17:
 		var x := size.x * i / 16.0
@@ -849,3 +1008,470 @@ func _floor_at(x: float, floor_y: float) -> float:
 	var left := floor_y + sin(i * 0.9) * 10.0
 	var right := floor_y + sin((i + 1) * 0.9) * 10.0
 	return lerpf(left, right, t)
+
+
+# --- Land biomes ---
+
+# Steam rising from cracks in the ground on a young world.
+func _draw_steam(size: Vector2, ground: float) -> void:
+	for v in 3:
+		var base := Vector2(size.x * (0.2 + 0.3 * v) + sin(terrain_seed + v) * 60.0, ground + 4.0)
+		for k in 7:
+			var phase := fposmod(time * 0.2 + k / 7.0 + v * 0.3, 1.0)
+			var pos := base + Vector2(sin(phase * 5.0 + v) * 18.0 * phase, -phase * 220.0)
+			draw_circle(pos, 10.0 + phase * 28.0, Color(1.0, 1.0, 1.0, 0.18 * (1.0 - phase)))
+
+
+func _draw_cave(size: Vector2, ground: float) -> void:
+	var rock := _barren(Color(planet["hills"])).darkened(0.55)
+	var glow := Color(planet["plant"]).lightened(0.2)
+	_draw_gradient(Rect2(0.0, 0.0, size.x, ground), rock.darkened(0.35), rock)
+	# Lumpy back wall.
+	for k in 7:
+		var x := fposmod(k * 233.0 + terrain_seed * 10.0, size.x)
+		_draw_ellipse(Vector2(x, ground - 70.0 - (k % 3) * 80.0), 170.0, 95.0, rock.lightened(0.05 + 0.02 * (k % 2)))
+	# Glowing crystals on the walls.
+	for k in 5:
+		var spot := Vector2(fposmod(k * 287.0 + terrain_seed * 17.0, size.x), ground - 140.0 - (k % 2) * 160.0)
+		_draw_glow_crystals(spot, 0.6 + 0.15 * (k % 3), glow, k)
+	# Floor, with small stalagmites along its edge.
+	draw_rect(Rect2(0.0, ground, size.x, size.y - ground), rock.darkened(0.15))
+	for k in 12:
+		var x := fposmod(k * 113.0 + terrain_seed * 23.0, size.x)
+		var tall := 20.0 + fposmod(k * 41.0, 45.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 12.0, ground + 2.0), Vector2(x, ground - tall),
+			Vector2(x + 12.0, ground + 2.0)]), rock.lightened(0.08))
+	for k in 4:
+		_draw_glow_crystals(Vector2(fposmod(k * 331.0 + terrain_seed * 7.0, size.x), ground + 6.0), 0.8, glow, k + 5)
+		_draw_glow_mushroom(Vector2(fposmod(k * 257.0 + 90.0 + terrain_seed * 5.0, size.x), ground + 4.0), glow, k)
+	# Ceiling with stalactites and dripping water.
+	var ceiling := PackedVector2Array([Vector2(0.0, 0.0), Vector2(size.x, 0.0)])
+	for i in range(24, -1, -1):
+		var x := size.x * i / 24.0
+		ceiling.append(Vector2(x, 45.0 + sin(x * 0.02 + terrain_seed) * 15.0 + fposmod(i * 29.0, 20.0)))
+	draw_colored_polygon(ceiling, rock.darkened(0.3))
+	for k in 14:
+		var x := size.x * (k + 0.5) / 14.0 + sin(k * 2.7 + terrain_seed) * 25.0
+		var top := 50.0 + sin(x * 0.02 + terrain_seed) * 15.0
+		var tip := Vector2(x, top + 40.0 + fposmod(k * 53.0 + terrain_seed, 80.0))
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 14.0, top - 5.0), tip, Vector2(x + 14.0, top - 5.0)]), rock.darkened(0.25))
+		if k % 2 == 0:
+			var phase := fposmod(time * 0.35 + k * 0.37, 1.0)
+			var drop := tip + Vector2(0.0, phase * (ground - tip.y))
+			draw_circle(drop, 3.0, Color(_lit(planet["water_top"]).lightened(0.3), 0.8 * (1.0 - phase * 0.5)))
+
+
+func _draw_glow_crystals(base: Vector2, scale_amount: float, color: Color, index: int) -> void:
+	var pulse := 0.5 + 0.5 * sin(time * 1.3 + index * 1.7)
+	draw_circle(base + Vector2(0.0, -30.0 * scale_amount), 50.0 * scale_amount, Color(color, 0.08 + 0.08 * pulse))
+	for k in 3:
+		var tip := base + Vector2((k - 1) * 16.0, -(40.0 + 25.0 * ((k + index) % 2)) ) * scale_amount
+		draw_colored_polygon(PackedVector2Array([base + Vector2((k - 1) * 14.0 - 9.0, 0.0) * scale_amount, tip,
+			base + Vector2((k - 1) * 14.0 + 9.0, 0.0) * scale_amount]), Color(color.lightened(0.1 * k), 0.7 + 0.25 * pulse))
+
+
+func _draw_glow_mushroom(base: Vector2, color: Color, index: int) -> void:
+	var pulse := 0.5 + 0.5 * sin(time * 1.1 + index * 2.3)
+	var cap := base + Vector2(0.0, -26.0)
+	draw_line(base, cap, Color(0.85, 0.85, 0.8, 0.8), 5.0, true)
+	draw_circle(cap, 30.0, Color(color, 0.1 + 0.1 * pulse))
+	var points := PackedVector2Array()
+	for i in 13:
+		var a := PI + PI * i / 12.0
+		points.append(cap + Vector2(cos(a) * 18.0, sin(a) * 12.0))
+	draw_colored_polygon(points, Color(color, 0.75 + 0.2 * pulse))
+
+
+# Looking down a canyon: striped walls on both sides, an arch and a river far below.
+func _draw_canyon(size: Vector2, ground: float) -> void:
+	var wall := _hills_color()
+	var far := wall.lerp(_sky_colors()[1], 0.35)
+	var water := _lit(planet["water_top"])
+	# The far canyon floor and river, seen through the gap.
+	draw_colored_polygon(PackedVector2Array([Vector2(_canyon_left(ground, size), ground),
+		Vector2(size.x * 0.5, ground - 150.0), Vector2(size.x - _canyon_left(ground, size), ground)]), far.darkened(0.1))
+	for k in 10:
+		var t := k / 9.0
+		var y := ground - 140.0 + t * 140.0
+		var x := size.x * 0.5 + sin(t * 5.0 + terrain_seed) * 25.0 * t
+		draw_line(Vector2(x - 2.0 - t * 20.0, y), Vector2(x + 2.0 + t * 20.0, y), water, 6.0 + t * 6.0, true)
+	# An arch across the gap.
+	var arch_y := ground * 0.35
+	var half := size.x * 0.5 - _canyon_left(arch_y, size)
+	draw_arc(Vector2(size.x * 0.5, arch_y + half * 0.4), half * 1.05, PI + 0.2, TAU - 0.2, 32, far, 34.0, true)
+	# The walls, in stripes of rock.
+	var bands := 18
+	for b in bands:
+		var y0 := ground * b / bands
+		var y1 := ground * (b + 1) / bands + 1.0
+		var color := wall if b % 2 == 0 else wall.lightened(0.1)
+		if b % 5 == 2:
+			color = wall.darkened(0.15)
+		draw_colored_polygon(PackedVector2Array([Vector2(0.0, y0), Vector2(_canyon_left(y0, size), y0),
+			Vector2(_canyon_left(y1, size), y1), Vector2(0.0, y1)]), color)
+		draw_colored_polygon(PackedVector2Array([Vector2(size.x, y0), Vector2(size.x - _canyon_left(y0, size), y0),
+			Vector2(size.x - _canyon_left(y1, size), y1), Vector2(size.x, y1)]), color)
+
+
+func _canyon_left(y: float, size: Vector2) -> float:
+	var t := clampf(y / ground_y(), 0.0, 1.0)
+	return size.x * (0.2 + 0.22 * t) + sin(y * 0.03 + terrain_seed) * 8.0
+
+
+# The ocean on the horizon behind a beach.
+func _draw_beach_sea(size: Vector2, ground: float) -> void:
+	var horizon := ground - 110.0
+	_draw_gradient(Rect2(0.0, horizon, size.x, ground - horizon), _lit(planet["water_top"]).lightened(0.1), _lit(planet["water_top"]))
+	for row in 4:
+		var y := horizon + 14.0 + row * 24.0
+		var points := PackedVector2Array()
+		for i in 33:
+			var x := size.x * i / 32.0
+			points.append(Vector2(x, y + sin(x * 0.03 + time * (1.0 + row * 0.3) + row) * (2.0 + row)))
+		draw_polyline(points, Color(1.0, 1.0, 1.0, 0.2 + row * 0.08), 2.0 + row, true)
+	# A small island far out.
+	_draw_ellipse(Vector2(size.x * (0.2 + fposmod(terrain_seed, 0.5)), horizon + 2.0), 70.0, 14.0, _hills_color().lerp(_sky_colors()[1], 0.5))
+
+
+func _draw_beach_ground(size: Vector2, ground: float, sand: Color) -> void:
+	draw_rect(Rect2(0.0, ground, size.x, 14.0), sand.darkened(0.12))  # Wet sand.
+	# Waves washing up and back.
+	var reach := sin(time * 0.8) * 6.0
+	var foam := PackedVector2Array()
+	for i in 41:
+		var x := size.x * i / 40.0
+		foam.append(Vector2(x, ground + 2.0 + reach + sin(x * 0.05 + time * 1.5) * 3.0))
+	draw_polyline(foam, Color(1.0, 1.0, 1.0, 0.75), 5.0, true)
+	# Tide pools and shells.
+	var water := _lit(planet["water_top"])
+	for k in 3:
+		var center := Vector2(fposmod(k * 397.0 + terrain_seed * 11.0, size.x), ground + 40.0 + (k % 2) * 30.0)
+		_draw_ellipse(center, 46.0, 12.0, sand.darkened(0.2))
+		_draw_ellipse(center, 40.0, 9.0, water)
+		draw_line(center + Vector2(-20.0, -2.0), center + Vector2(5.0, -2.0), Color(1.0, 1.0, 1.0, 0.4), 2.0, true)
+	for k in 8:
+		var base := Vector2(fposmod(k * 173.0 + terrain_seed * 19.0, size.x), ground + 24.0 + (k % 4) * 16.0)
+		var shell := PackedVector2Array([base])
+		for i in 7:
+			shell.append(base + Vector2.from_angle(PI + i * PI / 6.0) * 8.0)
+		draw_colored_polygon(shell, sand.lerp(Color("ffd6e0"), 0.6))
+
+
+# A smoking volcano with lava running down its side.
+func _draw_volcano(size: Vector2, ground: float) -> void:
+	var rock := _hills_color().darkened(0.15)
+	var x := size.x * (0.3 + fposmod(terrain_seed, 0.4))
+	var base_y := ground - 40.0
+	var top_y := ground - 330.0
+	draw_colored_polygon(PackedVector2Array([Vector2(x - 300.0, base_y), Vector2(x - 55.0, top_y),
+		Vector2(x + 55.0, top_y), Vector2(x + 300.0, base_y)]), rock)
+	var glow := 0.6 + 0.4 * sin(time * 2.0)
+	_draw_ellipse(Vector2(x, top_y), 52.0, 10.0, Color(1.0, 0.45, 0.15, glow))
+	# Lava rivers.
+	for side in [-1.0, 1.0]:
+		var lava := PackedVector2Array()
+		for i in 9:
+			var t := i / 8.0
+			lava.append(Vector2(x + side * (20.0 + t * 200.0) + sin(t * 6.0 + side) * 15.0, lerpf(top_y + 5.0, base_y, t)))
+		draw_polyline(lava, Color(1.0, 0.4, 0.1, 0.35), 16.0, true)
+		draw_polyline(lava, Color(1.0, 0.65, 0.2, 0.9), 6.0, true)
+	# Smoke.
+	for k in 9:
+		var phase := fposmod(time * 0.12 + k / 9.0, 1.0)
+		var pos := Vector2(x + sin(phase * 4.0 + k) * 30.0 + phase * 80.0, top_y - phase * 260.0)
+		draw_circle(pos, 18.0 + phase * 45.0, Color(0.25, 0.23, 0.23, 0.35 * (1.0 - phase)))
+
+
+func _draw_lava_cracks(size: Vector2, ground: float) -> void:
+	for k in 6:
+		var start := Vector2(fposmod(k * 211.0 + terrain_seed * 13.0, size.x), ground + 14.0 + (k % 3) * 22.0)
+		var crack := PackedVector2Array([start])
+		for i in 5:
+			crack.append(start + Vector2((i + 1) * 22.0, sin(i * 2.1 + k) * 8.0))
+		var pulse := 0.6 + 0.4 * sin(time * 1.5 + k)
+		draw_polyline(crack, Color(1.0, 0.4, 0.1, 0.3 * pulse), 9.0, true)
+		draw_polyline(crack, Color(1.0, 0.7, 0.25, pulse), 3.0, true)
+
+
+# A row of trees: the far row is hazy, the near row darker.
+func _draw_tree_row(size: Vector2, ground: float, far: bool) -> void:
+	var leaf := _lit(_barren(Color(planet["plant"]).lerp(Color("3f7a3a"), 0.4)))
+	if far:
+		leaf = leaf.lerp(_sky_colors()[1], 0.45)
+	else:
+		leaf = leaf.darkened(0.15)
+	var trunk := leaf.darkened(0.45)
+	var count := 14 if far else 8
+	var base_y := ground - (45.0 if far else 12.0)
+	for k in count:
+		var x := size.x * (k + 0.5 + sin(k * 3.1 + terrain_seed) * 0.3) / count
+		var tall := (150.0 if far else 210.0) * (0.8 + 0.4 * fposmod(k * 0.37 + terrain_seed, 1.0))
+		draw_line(Vector2(x, base_y), Vector2(x, base_y - tall * 0.45), trunk, 8.0 if far else 14.0, true)
+		if (k + int(terrain_seed)) % 2 == 0:
+			for layer in 3:  # A pointy evergreen.
+				var w := tall * (0.32 - layer * 0.07)
+				var y := base_y - tall * (0.3 + layer * 0.22)
+				draw_colored_polygon(PackedVector2Array([Vector2(x - w, y), Vector2(x, y - tall * 0.35), Vector2(x + w, y)]), leaf)
+		else:
+			for blob in 3:  # A round, leafy tree.
+				draw_circle(Vector2(x + (blob - 1) * tall * 0.14, base_y - tall * (0.7 + 0.12 * (blob % 2))), tall * 0.2, leaf)
+
+
+func _draw_forest_beams(size: Vector2, ground: float) -> void:
+	for k in 4:
+		var x := size.x * (k + 0.3) / 4.0 + sin(time * 0.2 + k) * 20.0
+		var alpha := 0.06 + 0.03 * sin(time * 0.4 + k * 1.3)
+		draw_colored_polygon(PackedVector2Array([Vector2(x, 0.0), Vector2(x + 50.0, 0.0),
+			Vector2(x + 170.0, ground), Vector2(x + 90.0, ground)]), Color(1.0, 1.0, 0.85, alpha))
+
+
+# Droopy swamp trees with hanging strands.
+func _draw_willows(size: Vector2, ground: float) -> void:
+	var leaf := _lit(_barren(Color(planet["plant"]).lerp(Color("4f6b3a"), 0.5))).darkened(0.1)
+	var bark := _hills_color().darkened(0.45)
+	for k in 4:
+		var x := size.x * (k + 0.5) / 4.0 + sin(k * 2.3 + terrain_seed) * 60.0
+		var top := Vector2(x + 15.0, ground - 190.0 - (k % 2) * 30.0)
+		draw_polyline(PackedVector2Array([Vector2(x, ground - 20.0), Vector2(x - 12.0, ground - 100.0), top]), bark, 14.0, true)
+		_draw_ellipse(top, 95.0, 45.0, leaf)
+		for strand in 12:
+			var sx := top.x - 85.0 + strand * 15.0
+			var sway := sin(time * 1.2 + strand + k) * 6.0
+			draw_line(Vector2(sx, top.y + 10.0), Vector2(sx + sway, top.y + 70.0 + (strand % 3) * 25.0), leaf, 4.0, true)
+
+
+func _draw_swamp_ground(size: Vector2, ground: float, mud: Color) -> void:
+	var water := _lit(Color(planet["water_top"])).lerp(mud, 0.55)
+	for k in 3:
+		var center := Vector2(fposmod(k * 389.0 + terrain_seed * 9.0, size.x), ground + 38.0 + (k % 2) * 28.0)
+		_draw_ellipse(center, 90.0, 18.0, water)
+		draw_line(center + Vector2(-40.0, -3.0), center + Vector2(10.0, -3.0), Color(1.0, 1.0, 1.0, 0.25), 2.0, true)
+		# Bubbles rise and pop in the mud.
+		for b in 2:
+			var phase := fposmod(time * 0.5 + b * 0.5 + k * 0.3, 1.0)
+			draw_arc(center + Vector2((b - 0.5) * 50.0, -2.0), 3.0 + phase * 7.0, PI, TAU, 10, Color(mud.lightened(0.3), 1.0 - phase), 2.0, true)
+	# Reeds and cattails.
+	var reed := _lit(Color("6b7a3a"))
+	for k in 9:
+		var x := fposmod(k * 151.0 + terrain_seed * 21.0, size.x)
+		for r in 4:
+			var tall := 45.0 + ((k + r) % 3) * 15.0
+			var tip := Vector2(x + r * 6.0 + sin(time * 1.4 + r + k) * 4.0, ground - tall)
+			draw_line(Vector2(x + r * 6.0, ground + 6.0), tip, reed, 2.5, true)
+			if r % 2 == 0:
+				_draw_ellipse(tip + Vector2(0.0, 8.0), 3.5, 9.0, Color("6b4423"))
+
+
+# Tall, pale ice spires.
+func _draw_ice_spires(size: Vector2, ground: float, far: bool) -> void:
+	var ice := _lit(Color("cfeaff"))
+	var count := 7 if far else 3
+	for k in count:
+		var x := fposmod(k * 197.0 + terrain_seed * 31.0 + (0.0 if far else 90.0), size.x)
+		var tall := (130.0 + fposmod(k * 61.0, 130.0)) * (1.0 if far else 0.45)
+		var base_y := ground - (30.0 if far else -6.0)
+		var w := tall * 0.14
+		draw_colored_polygon(PackedVector2Array([Vector2(x - w, base_y), Vector2(x - w * 0.2, base_y - tall),
+			Vector2(x + w, base_y)]), Color(ice, 0.55 if far else 0.85))
+		draw_line(Vector2(x - w * 0.2, base_y - tall), Vector2(x, base_y), Color(1.0, 1.0, 1.0, 0.5), 2.0, true)
+
+
+func _draw_tundra_ground(size: Vector2, ground: float) -> void:
+	var snow := _lit(Color("f4f8ff"))
+	for k in 6:
+		var x := fposmod(k * 227.0 + terrain_seed * 15.0, size.x)
+		_draw_ellipse(Vector2(x, ground + 2.0), 70.0 + (k % 3) * 25.0, 16.0, snow)
+	for k in 3:  # Cracked ice.
+		var center := Vector2(fposmod(k * 419.0 + terrain_seed * 7.0, size.x), ground + 45.0 + (k % 2) * 25.0)
+		_draw_ellipse(center, 60.0, 14.0, _lit(Color("bfe3f7")))
+		for c in 3:
+			draw_line(center, center + Vector2.from_angle(c * 2.1 + k) * Vector2(50.0, 11.0), Color(1.0, 1.0, 1.0, 0.7), 1.5, true)
+	_draw_ice_spires(size, ground, false)
+
+
+# --- Biome extras that drift around ---
+
+func _move_ambient(delta: float, size: Vector2) -> void:
+	for i in ambient.size():
+		var p := ambient[i]
+		match planet.get("land_biome", "open"):
+			"forest":
+				p += Vector2(sin(time + i) * 15.0, 25.0) * delta
+			"volcanic":
+				p += Vector2(sin(time * 0.8 + i) * 10.0, -40.0) * delta
+			"swamp":
+				p += Vector2(sin(time + i) * 20.0, cos(time * 0.7 + i) * 15.0) * delta
+			"cave":
+				p += Vector2(sin(time * 0.3 + i) * 5.0, 4.0) * delta
+		p.x = fposmod(p.x, size.x)
+		p.y = fposmod(p.y, size.y)
+		ambient[i] = p
+
+
+func _draw_ambient(size: Vector2) -> void:
+	if not _shows_land():
+		return
+	match _land_biome():
+		"forest":
+			var leaf := _lit(Color(planet["plant"])).lerp(Color("c8702a"), 0.5)
+			for i in range(0, ambient.size(), 2):
+				var spin := Vector2.from_angle(time * 2.0 + i) * 5.0
+				draw_line(ambient[i] - spin, ambient[i] + spin, leaf, 4.0, true)
+		"volcanic":
+			for i in range(0, ambient.size(), 2):
+				var glow := 0.5 + 0.5 * sin(time * 4.0 + i)
+				draw_circle(ambient[i], 2.0, Color(1.0, 0.55, 0.15, 0.4 + 0.5 * glow))
+		"swamp":
+			if is_night() or time_of_day == "sunset":
+				for i in ambient.size():
+					var blink := clampf(sin(time * 2.0 + i * 1.3) * 2.0, 0.0, 1.0)
+					if ambient[i].y < ground_y() + 20.0:
+						draw_circle(ambient[i], 7.0, Color(0.8, 1.0, 0.4, 0.15 * blink))
+						draw_circle(ambient[i], 2.5, Color(0.9, 1.0, 0.5, blink))
+		"cave":
+			for i in ambient.size():
+				draw_circle(ambient[i], 1.5, Color(1.0, 1.0, 0.9, 0.15 + 0.1 * sin(time + i)))
+
+
+# --- Water biomes ---
+
+# Dense kelp in three layers, swaying together.
+func _draw_kelp_forest(size: Vector2, floor_y: float, plant_color: Color, water_top: Color) -> void:
+	var growth := clampf((maturity + 0.1) / 0.6, 0.35, 1.0)
+	var layers := [[16, 0.55, 3.0], [11, 0.3, 5.0], [7, 0.0, 8.0]]  # Count, haze, thickness.
+	for layer_index in layers.size():
+		var layer: Array = layers[layer_index]
+		var count := int(ceil(float(layer[0]) * growth))
+		var color := plant_color.lerp(water_top, float(layer[1]))
+		var width: float = layer[2]
+		for k in count:
+			var base_x := size.x * (k + 0.5 + sin(k * 1.9 + layer_index) * 0.3) / count
+			var base_y := _floor_at(base_x, floor_y) + 14.0
+			var height := size.y * (0.55 + 0.25 * fposmod(k * 0.37 + layer_index * 0.21, 1.0))
+			var points := PackedVector2Array()
+			for s in 12:
+				var t := s / 11.0
+				var sway := sin(time * 0.9 + k * 0.7 + layer_index + t * 2.5) * 30.0 * t * t
+				points.append(Vector2(base_x + sway, base_y - t * height))
+			draw_polyline(points, color, width, true)
+			# Leafy blades along the stalk.
+			for s in range(3, 11, 2):
+				var side := 1.0 if s % 4 == 1 else -1.0
+				var angle := -PI / 2.0 + side * (0.9 + sin(time * 1.3 + s + k) * 0.15)
+				var blade := points[s] + Vector2.from_angle(angle) * width * 2.2
+				var blade_points := PackedVector2Array()
+				for i in 12:
+					var a := TAU * i / 12.0
+					blade_points.append(blade + Vector2(cos(a) * width * 2.4, sin(a) * width * 0.7).rotated(angle))
+				draw_colored_polygon(blade_points, color)
+
+
+# Icebergs hanging down from the surface, with chunks floating above.
+func _draw_icebergs(size: Vector2) -> void:
+	var surface := size.y * 0.05
+	var ice := _lit(Color("e6f6ff"))
+	# The shimmering surface.
+	var shine := PackedVector2Array()
+	for i in 41:
+		var x := size.x * i / 40.0
+		shine.append(Vector2(x, surface + sin(x * 0.02 + time) * 3.0))
+	draw_polyline(shine, Color(1.0, 1.0, 1.0, 0.45), 3.0, true)
+	for k in 2:
+		var x := size.x * (0.2 + 0.5 * k) + sin(terrain_seed + k) * 80.0 + sin(time * 0.1 + k) * 15.0
+		var w := 130.0 + 40.0 * k
+		var deep := 170.0 + 80.0 * fposmod(terrain_seed + k * 0.5, 1.0)
+		var berg := PackedVector2Array([Vector2(x - w, surface), Vector2(x + w, surface)])
+		for i in range(8, -1, -1):
+			var t := i / 8.0
+			var jag := fposmod(i * 37.0 + k * 13.0, 30.0)
+			berg.append(Vector2(lerpf(x - w * 0.9, x + w * 0.9, t), surface + deep * sin(t * PI) * 0.85 + jag + 10.0))
+		draw_colored_polygon(berg, Color(ice, 0.8))
+		draw_colored_polygon(PackedVector2Array([Vector2(x - w * 0.6, surface), Vector2(x - w * 0.1, surface - 30.0),
+			Vector2(x + w * 0.4, surface)]), ice)  # The tip above the water.
+	for k in 5:
+		var x := fposmod(k * 263.0 + terrain_seed * 9.0 + time * 4.0, size.x)
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 18.0, surface), Vector2(x - 6.0, surface - 9.0),
+			Vector2(x + 14.0, surface - 5.0), Vector2(x + 20.0, surface + 8.0), Vector2(x - 10.0, surface + 12.0)]), Color(ice, 0.9))
+
+
+# The deep sea floor dotted with glowing vents and tube worms.
+func _draw_vent_field(size: Vector2, floor_y: float, sand: Color, detail: Color) -> void:
+	for v in 5:
+		var x := size.x * (v + 0.5) / 5.0 + sin(terrain_seed + v) * 40.0
+		var s := 0.6 + 0.4 * fposmod(v * 0.43 + terrain_seed, 1.0)
+		var base := Vector2(x, _floor_at(x, floor_y) + 8.0)
+		var top := base + Vector2(0.0, -70.0 * s)
+		draw_colored_polygon(PackedVector2Array([base + Vector2(-40.0 * s, 10.0), top + Vector2(-12.0 * s, 0.0),
+			top + Vector2(12.0 * s, 0.0), base + Vector2(40.0 * s, 10.0)]), sand.darkened(0.35))
+		draw_circle(top, 9.0 * s, Color(Color("ff8a4a"), 0.5 + 0.3 * sin(time * 3.0 + v)))
+		for k in 6:
+			var phase := fposmod(time * 0.25 + k / 6.0 + v * 0.2, 1.0)
+			draw_circle(top + Vector2(sin(phase * 6.0 + k) * 20.0 * phase, -phase * 220.0 * s), (10.0 + phase * 26.0) * s,
+				Color(detail, 0.1 * (1.0 - phase)))
+		# Tube worms with red tips.
+		for t in 5:
+			var root := base + Vector2((t - 2) * 9.0 * s + 50.0 * s, 4.0)
+			var tip := root + Vector2(sin(time * 1.5 + t + v) * 4.0, -(30.0 + (t % 3) * 12.0) * s)
+			draw_line(root, tip, Color(0.92, 0.9, 0.85), 4.0 * s, true)
+			draw_circle(tip, 4.5 * s, Color("e0453a"))
+
+
+# --- Sky biomes ---
+
+func _draw_sky_biome(size: Vector2) -> void:
+	match planet["sky_biome"]:
+		"clouds":
+			_draw_cloud_kingdom(size)
+		"gas_giant":
+			_draw_gas_giant_layers(size)
+
+
+# High above a sea of clouds, with towering cloud pillars.
+func _draw_cloud_kingdom(size: Vector2) -> void:
+	var sky := _sky_colors()
+	_draw_gradient(Rect2(Vector2.ZERO, size), sky[0], sky[1])
+	_draw_sky_above(size)
+	var white := _lit(Color("fbfbff"))
+	var far := white.lerp(sky[1], 0.35)
+	for p in 4:
+		var x := size.x * (p + 0.5) / 4.0 + sin(terrain_seed + p) * 70.0
+		var top := size.y * (0.25 + 0.2 * fposmod(p * 0.41 + terrain_seed, 1.0))
+		var y := size.y * 0.85
+		while y > top:
+			draw_circle(Vector2(x + sin(y * 0.05 + p) * 12.0, y), 48.0 + sin(y * 0.1 + p) * 8.0, far)
+			y -= 34.0
+		draw_circle(Vector2(x, top), 40.0, far)
+	# Rows of cloud tops, drifting slowly.
+	for row in 3:
+		var y := size.y * (0.78 + row * 0.08)
+		var color := white.darkened(0.12 - row * 0.05)
+		var shift := fposmod(time * (6.0 + row * 4.0), 120.0)
+		for i in 14:
+			var x := i * 120.0 - 120.0 + shift + row * 50.0
+			draw_circle(Vector2(x, y + sin(i * 1.7 + row) * 10.0), 75.0 + (i % 3) * 12.0, color)
+	draw_rect(Rect2(0.0, size.y * 0.92, size.x, size.y * 0.08), white)
+
+
+# Inside a gas giant: striped cloud bands drifting past each other, and a great storm.
+func _draw_gas_giant_layers(size: Vector2) -> void:
+	var hue: float = planet["sky_hue"]
+	var offsets := [0.0, 0.06, -0.05, 0.1, 0.03]
+	var bands := 14
+	for b in bands:
+		var shade: float = offsets[b % offsets.size()]
+		var color := _lit(Color.from_hsv(fposmod(hue + shade, 1.0), 0.3 + 0.2 * (b % 2), 0.95 - b * 0.03))
+		var direction := 1.0 if b % 2 == 0 else -1.0
+		var points := PackedVector2Array()
+		for i in 33:
+			var x := size.x * i / 32.0
+			points.append(Vector2(x, size.y * b / bands + sin(x * 0.006 + time * 0.08 * direction + b) * 14.0))
+		for i in range(32, -1, -1):
+			var x := size.x * i / 32.0
+			points.append(Vector2(x, size.y * (b + 1) / bands + 16.0 + sin(x * 0.006 + time * 0.08 * -direction + b + 1) * 14.0))
+		draw_colored_polygon(points, color)
+	# The great storm.
+	var storm := Vector2(size.x * (0.55 + fposmod(terrain_seed, 0.3)), size.y * 0.4)
+	_draw_ellipse(storm, 120.0, 62.0, _lit(Color.from_hsv(fposmod(hue + 0.5, 1.0), 0.45, 0.85)))
+	for k in 3:
+		draw_arc(storm, 30.0 + k * 25.0, time * (0.3 + k * 0.1), time * (0.3 + k * 0.1) + 4.0, 24,
+			Color(1.0, 1.0, 1.0, 0.25), 3.0, true)
