@@ -59,7 +59,7 @@ const PALETTES: Array[Dictionary] = [
 # Tail.
 @export var tail_length: float = 0.0
 @export var tail_thickness: float = 15.0
-@export var tail_tip: String = "none"  # none, fluke, fan, club or tuft
+@export var tail_tip: String = "none"  # none, fluke, fan, club, tuft, stinger, propeller or curl
 
 # Limbs, arms and fins.
 @export var leg_pairs: int = 0
@@ -75,6 +75,61 @@ const PALETTES: Array[Dictionary] = [
 @export var fin_size: float = 0.55  # Compared to body size.
 @export var flippers: bool = false
 @export var mantle_fins: bool = false  # The two small fins at the back of a squid.
+
+# Extra features (0 or false = none).
+@export var claws: bool = false
+@export var claw_size: float = 0.8  # Compared to body size.
+@export var antler_size: float = 0.0  # Compared to head size.
+@export var sail_height: float = 0.0  # A tall sail along the back, compared to body size.
+@export var frill_size: float = 0.0  # A neck frill that pops open, compared to head size.
+@export var crest_size: float = 0.0  # Compared to head size.
+@export var crest_type: String = "feather"  # feather or spiky
+@export var inflates: bool = false  # Puffs up like a pufferfish now and then.
+@export var hopping: bool = false  # Hops instead of walking.
+@export var baby_count: int = 0  # Little ones that follow it around.
+@export var stripes: int = 0  # Bold stripes across the body.
+@export var hump_count: int = 0  # Camel humps on the back.
+@export var hump_size: float = 0.0  # Compared to body size.
+@export var tusk_size: float = 0.0  # Compared to head size.
+@export var mane: bool = false  # Shaggy lion mane around the head.
+@export var gills: bool = false  # Feathery axolotl gills on the head.
+@export var mustache: bool = false
+@export var fangs: bool = false
+@export var tongue: bool = false  # A long tongue that flicks out now and then.
+@export var breath: String = "none"  # none, bubbles or fire, puffed out now and then.
+@export var rainbow: bool = false  # Colors slowly shift through the rainbow.
+@export var camouflage: bool = false  # Fades nearly invisible now and then.
+@export var backflips: bool = false  # Does a flip every so often.
+@export var sleepy: bool = false  # Dozes off with floating Zs.
+@export var singing: bool = false  # Music notes float up while it sings.
+@export var rolling: bool = false  # Curls into a ball and rolls along.
+@export var snail_shell: bool = false  # A spiral shell; leaves a slime trail on land.
+@export var extra_arms: bool = false  # A waving pair of arms on top.
+@export var segments: int = 0  # Lines across a long, segmented body.
+@export var wheels: bool = false  # Wheels instead of feet.
+@export var plates: int = 0  # Stegosaurus plates down the back.
+@export var pouch: bool = false  # A belly pouch with a little one peeking out.
+@export var big_mouth: bool = false  # A huge mouth that chomps.
+@export var hammerhead: bool = false
+@export var nose_horn: float = 0.0  # A rhino horn, compared to head size.
+@export var polka_dots: bool = false
+@export var zigzags: bool = false
+@export var scales: bool = false
+@export var moss: bool = false  # Moss and little flowers growing on its back.
+@export var sparkle: bool = false
+@export var dancing: bool = false
+@export var spinning: bool = false
+@export var sneezing: bool = false
+@export var digging: bool = false  # Burrows down and pops up somewhere else.
+@export var jetting: bool = false  # Darts forward, leaving an ink cloud.
+@export var gliding: bool = false  # Skin flaps; leaps and glides.
+@export var yawning: bool = false
+@export var googly: bool = false  # Pupils rattle around loosely.
+@export var twin: bool = false  # A full-size twin follows along.
+
+# Wheel history, so the same options don't keep coming up.
+@export var history: Array = []  # Every mutation this lineage has taken.
+@export var recent: Array = []  # Options shown on the last couple of wheels.
 
 
 # Generation 1: a simple, cute cell living in the water.
@@ -104,7 +159,8 @@ func get_size() -> float:
 
 # Roughly how far the creature reaches from its center, for keeping it on screen.
 func get_extent() -> float:
-	return torso_length + tail_length * 0.7 + neck_length * 0.6 + head_size + arm_length * 0.5 * signf(arm_count)
+	return torso_length + tail_length * 0.7 + neck_length * 0.6 + head_size + arm_length * 0.5 * signf(arm_count) \
+		+ baby_count * get_size() * 0.6 + (torso_length * 0.6 if twin else 0.0)
 
 
 # How the creature gets around, based on where it lives and the parts it has.

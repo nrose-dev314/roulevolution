@@ -2,6 +2,7 @@ extends Node2D
 
 const WATCH_TIME := 8.0  # Seconds to watch each creature before the next spin.
 const BRANCH_GENERATIONS := [2, 5, 8]  # Spins that choose a new path.
+const LIFE_GENERATION := 5  # From this generation on, other life shows up in the background.
 
 const MODE_TEXT := {
 	"drifter": "It drifts through the water",
@@ -112,6 +113,7 @@ func _evolve(slice: String) -> void:
 
 
 func _show_creature(genome: Genome) -> void:
+	backdrop.show_life = generation >= LIFE_GENERATION
 	backdrop.set_scene(_scene_for(genome))
 	creature.setup(genome, backdrop.play_area(genome.get_extent()), backdrop.ground_y())
 

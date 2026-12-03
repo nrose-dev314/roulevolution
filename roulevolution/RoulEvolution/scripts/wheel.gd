@@ -6,7 +6,16 @@ signal spin_finished(slice: String)
 const RADIUS := 145.0
 const SPIN_TIME := 3.5  # Seconds from full speed to a stop.
 # Slice colors for the different paths on a branch spin.
-const PATH_COLORS := [Color("9ccf72"), Color("6fb7e0"), Color("f2b15e")]
+# Each path always gets the same color: land side is green/earthy, water side is blue.
+const PATH_COLORS := {
+	"land": Color("8fcf6a"), "water": Color("6aaee6"),
+	"ground": Color("8fcf6a"), "sky": Color("f0d36a"),
+	"deep": Color("5a86d6"), "reef": Color("6fd0d0"),
+	"giant": Color("8fcf6a"), "hunter": Color("e0a45a"),
+	"soarer": Color("f0d36a"), "buzzer": Color("c4e06a"),
+	"abyss": Color("5a86d6"), "leviathan": Color("8fa8f0"),
+	"armored": Color("6fd0d0"), "dancer": Color("b79ae8"),
+}
 
 var slices: Array[String] = []
 var spin_angle := 0.0
@@ -65,12 +74,7 @@ func _process(_delta: float) -> void:
 func _slice_color(index: int) -> Color:
 	var slice := slices[index]
 	if "|" in slice:
-		var paths: Array[String] = []
-		for other in slices:
-			var path := other.get_slice("|", 0)
-			if not (path in paths):
-				paths.append(path)
-		return PATH_COLORS[paths.find(slice.get_slice("|", 0)) % PATH_COLORS.size()]
+		return PATH_COLORS.get(slice.get_slice("|", 0), light_color)
 	return light_color if index % 2 == 0 else dark_color
 
 

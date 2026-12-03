@@ -32,7 +32,7 @@ const MUTATIONS := {
 	"long_neck": {"label": "Long Neck", "weight": 2},
 	"more_arms": {"label": "Tentacles", "weight": 2},
 	"tentacles": {"label": "Tentacles", "weight": 1},
-	"huge": {"label": "Huge", "weight": 2},
+	"huge": {"label": "Huge", "weight": 1},
 	"tiny": {"label": "Tiny", "weight": 1},
 	# Features.
 	"trunk": {"label": "Trunk", "weight": 2},
@@ -51,9 +51,63 @@ const MUTATIONS := {
 	"eye_stalks": {"label": "Eye Stalks", "weight": 1},
 	"two_heads": {"label": "Two Heads", "weight": 1},
 	"new_colors": {"label": "New Colors", "weight": 1},
-	"fast": {"label": "Speedy", "weight": 2},
+	"fast": {"label": "Speedy", "weight": 1},
 	"slow": {"label": "Sluggish", "weight": 1},
+	"claws": {"label": "Claws", "weight": 2},
+	"antlers": {"label": "Antlers", "weight": 2},
+	"back_sail": {"label": "Back Sail", "weight": 2},
+	"frill": {"label": "Neck Frill", "weight": 2},
+	"inflate": {"label": "Inflate", "weight": 2},
+	"hopping": {"label": "Hopping", "weight": 2},
+	"babies": {"label": "Babies", "weight": 1},
+	"crest": {"label": "Crest", "weight": 2},
+	"stripes": {"label": "Stripes", "weight": 2},
+	"hump": {"label": "Hump", "weight": 2},
+	"tusks": {"label": "Tusks", "weight": 2},
+	"mane": {"label": "Mane", "weight": 2},
+	"stinger": {"label": "Stinger", "weight": 2},
+	"propeller": {"label": "Propeller Tail", "weight": 2},
+	"gills": {"label": "Gills", "weight": 2},
+	"mustache": {"label": "Mustache", "weight": 2},
+	"fangs": {"label": "Fangs", "weight": 2},
+	"tongue": {"label": "Long Tongue", "weight": 2},
+	"bubbles": {"label": "Bubbles", "weight": 2},
+	"fire_breath": {"label": "Fire Breath", "weight": 2},
+	"rainbow": {"label": "Rainbow", "weight": 2},
+	"camouflage": {"label": "Camouflage", "weight": 2},
+	"backflips": {"label": "Backflips", "weight": 2},
+	"sleepy": {"label": "Sleepy", "weight": 2},
+	"rolling": {"label": "Rolling", "weight": 2},
+	"snail_shell": {"label": "Snail Shell", "weight": 2},
+	"extra_arms": {"label": "Extra Arms", "weight": 2},
+	"centipede": {"label": "Centipede", "weight": 2},
+	"long_body": {"label": "Long Body", "weight": 2},
+	"wheels": {"label": "Wheel Legs", "weight": 2},
+	"tail_curl": {"label": "Curly Tail", "weight": 2},
+	"plates": {"label": "Back Plates", "weight": 2},
+	"pouch": {"label": "Pouch", "weight": 2},
+	"big_mouth": {"label": "Big Mouth", "weight": 2},
+	"hammerhead": {"label": "Hammerhead", "weight": 2},
+	"nose_horn": {"label": "Nose Horn", "weight": 2},
+	"polka_dots": {"label": "Polka Dots", "weight": 2},
+	"zigzags": {"label": "Zigzags", "weight": 2},
+	"scales": {"label": "Scales", "weight": 2},
+	"moss": {"label": "Moss", "weight": 2},
+	"sparkle": {"label": "Sparkle", "weight": 2},
+	"dancing": {"label": "Dancing", "weight": 2},
+	"spin": {"label": "Spin", "weight": 2},
+	"sneeze": {"label": "Sneezing", "weight": 2},
+	"dig": {"label": "Digging", "weight": 2},
+	"jet": {"label": "Jet", "weight": 2},
+	"glide": {"label": "Gliding", "weight": 2},
+	"yawn": {"label": "Yawning", "weight": 2},
+	"googly": {"label": "Googly Eyes", "weight": 2},
+	"tiny_legs": {"label": "Tiny Legs", "weight": 2},
+	"metamorphosis": {"label": "Metamorphosis", "weight": 1},
 }
+
+# Options shown on the last couple of wheels come up less often.
+const SEEN_PENALTY := 0.3
 
 # The branching paths. Key = the path so far, value = the choices on the next branch spin.
 const BRANCHES := {
@@ -71,30 +125,41 @@ const BRANCHES := {
 const PATH_POOLS := {
 	"land": ["land_legs", "land_bug", "land_tentacles", "land_upright", "land_slither"],
 	"water": ["water_fins", "water_streamline", "water_jelly", "water_squid", "water_shell"],
-	"ground": ["horns", "long_legs", "huge", "spikes", "big_ears", "shell", "tentacles"],
+	"ground": ["horns", "long_legs", "spikes", "big_ears", "shell", "tentacles", "antlers", "hopping", "claws",
+		"hump", "tusks", "mane", "rolling", "stripes", "fire_breath", "snail_shell", "centipede", "long_body", "wheels", "nose_horn", "moss", "dig", "glide", "tiny_legs", "scales"],
 	"sky": ["wings_feather", "wings_bat", "wings_insect"],
-	"deep": ["glow", "lure", "big_eyes", "more_arms", "huge"],
-	"reef": ["shell", "spikes", "more_fins", "new_colors", "fan_tail"],
-	"giant": ["long_neck", "trunk", "huge", "big_ears"],
-	"hunter": ["stand_upright", "long_legs", "horns", "long_tail"],
-	"soarer": ["bigger_wings", "beak", "fan_tail", "long_neck"],
-	"buzzer": ["antennae", "legs", "tiny", "eye_stalks"],
-	"abyss": ["lure", "eye_stalks", "more_arms", "glow", "big_eyes"],
-	"leviathan": ["huge", "long_neck", "long_tail", "horns"],
-	"armored": ["shell", "spikes", "horns", "tiny"],
-	"dancer": ["more_fins", "fan_tail", "glow", "new_colors"],
+	"deep": ["glow", "lure", "big_eyes", "more_arms", "inflate", "gills", "bubbles", "fangs", "camouflage", "big_mouth", "hammerhead", "jet"],
+	"reef": ["shell", "spikes", "claws", "inflate", "crest", "frill", "stripes", "gills", "rainbow", "bubbles", "polka_dots", "zigzags", "sparkle", "jet", "snail_shell"],
+	"giant": ["long_neck", "trunk", "huge", "big_ears", "antlers", "back_sail", "hump", "tusks", "mane", "stripes", "plates", "pouch", "nose_horn", "moss", "wheels", "tiny_legs"],
+	"hunter": ["stand_upright", "long_legs", "horns", "long_tail", "claws", "hopping", "crest",
+		"fangs", "stinger", "stripes", "tongue", "mane", "extra_arms", "tail_curl", "big_mouth", "scales", "dig", "glide"],
+	"soarer": ["bigger_wings", "beak", "crest", "long_neck", "long_tail", "rainbow", "propeller", "sparkle", "polka_dots", "tail_curl"],
+	"buzzer": ["antennae", "legs", "tiny", "eye_stalks", "claws", "stinger", "stripes", "propeller", "extra_arms", "zigzags", "polka_dots", "sparkle"],
+	"abyss": ["lure", "eye_stalks", "more_arms", "glow", "big_eyes", "fangs", "camouflage", "tongue", "big_mouth", "hammerhead", "sparkle", "jet"],
+	"leviathan": ["huge", "long_neck", "long_tail", "horns", "back_sail", "tusks", "fangs", "bubbles", "stripes", "long_body", "plates", "scales", "big_mouth", "hammerhead"],
+	"armored": ["shell", "spikes", "horns", "tiny", "claws", "inflate", "stinger", "fangs", "mustache", "snail_shell", "plates", "nose_horn", "scales", "moss"],
+	"dancer": ["glow", "frill", "back_sail", "crest", "babies", "rainbow", "stripes", "gills", "polka_dots", "zigzags", "sparkle", "dancing", "spin", "jet"],
 }
 
 # Extra options for regular spins, on top of the path's own list.
-const CELL_POOL := ["cell_spots", "glow", "long_tail", "huge", "tiny", "spikes", "more_eyes", "fast", "slow"]
+const CELL_POOL := ["glow", "long_tail", "huge", "tiny", "spikes", "more_eyes", "fast", "slow", "inflate", "babies",
+	"rainbow", "camouflage", "stripes", "backflips", "sleepy", "bubbles", "propeller", "polka_dots", "sparkle", "spin", "dancing", "googly", "zigzags"]
 const HABITAT_POOLS := {
 	"land": ["legs", "long_legs", "stand_upright", "trunk", "big_ears", "beak", "antennae", "fluffy",
-		"tentacles", "long_neck", "horns", "whiskers", "shell", "long_tail", "spikes"],
-	"water": ["streamline", "more_fins", "lure", "more_arms", "glow", "long_neck", "horns",
-		"whiskers", "shell", "long_tail", "spikes", "big_eyes"],
+		"tentacles", "long_neck", "horns", "whiskers", "shell", "long_tail", "spikes",
+		"claws", "antlers", "back_sail", "frill", "hopping", "crest",
+		"stripes", "hump", "tusks", "mane", "stinger", "tongue", "mustache", "fangs", "rolling", "fire_breath", "snail_shell", "extra_arms", "centipede", "long_body", "wheels", "tail_curl", "plates", "pouch",
+		"big_mouth", "nose_horn", "hammerhead", "polka_dots", "zigzags", "scales", "moss", "sparkle", "dig", "glide", "tiny_legs"],
+	"water": ["streamline", "lure", "more_arms", "glow", "long_neck", "horns",
+		"whiskers", "shell", "long_tail", "spikes", "big_eyes",
+		"claws", "back_sail", "frill", "inflate", "crest",
+		"stripes", "gills", "bubbles", "fangs", "mustache", "stinger", "propeller", "camouflage", "rainbow", "snail_shell", "extra_arms", "long_body", "tail_curl", "plates", "big_mouth", "hammerhead",
+		"nose_horn", "polka_dots", "zigzags", "scales", "moss", "sparkle", "jet"],
 }
-const EXTRA_POOLS := {"sky": ["bigger_wings", "beak", "long_tail", "fluffy", "horns"]}
-const SHARED_POOL := ["more_eyes", "eye_stalks", "two_heads", "whiskers", "huge", "tiny", "fluffy", "fast", "slow"]
+const EXTRA_POOLS := {"sky": ["bigger_wings", "beak", "long_tail", "fluffy", "horns", "crest", "antlers",
+	"stinger", "propeller", "stripes", "fire_breath", "tongue", "tail_curl", "polka_dots", "zigzags", "sparkle", "extra_arms", "big_mouth"]}
+const SHARED_POOL := ["more_eyes", "eye_stalks", "two_heads", "whiskers", "huge", "tiny", "fluffy", "fast", "slow", "babies",
+	"backflips", "sleepy", "mustache", "rainbow", "camouflage", "tongue", "dancing", "spin", "sneeze", "yawn", "googly", "metamorphosis"]
 
 # What a creature becomes when it takes each path.
 const PATH_TEXT := {
@@ -107,10 +172,16 @@ const PATH_TEXT := {
 }
 
 # Mutations that need a head, so they never apply to jellyfish.
-const NEEDS_HEAD := ["long_neck", "horns", "trunk", "big_ears", "beak", "eye_stalks", "two_heads", "antennae", "whiskers"]
+const NEEDS_HEAD := ["long_neck", "horns", "trunk", "big_ears", "beak", "eye_stalks", "two_heads", "antennae",
+	"whiskers", "antlers", "frill", "crest", "tusks", "mane", "mustache", "fangs", "tongue", "fire_breath", "gills",
+	"hammerhead", "nose_horn", "big_mouth", "yawn", "sneeze"]
 
 # Fur only makes sense on land and in the cell stage; water creatures stay smooth.
-const LAND_ONLY := ["fluffy", "legs", "long_legs", "stand_upright", "tentacles", "trunk", "big_ears", "beak", "antennae"]
+const LAND_ONLY := ["fluffy", "legs", "long_legs", "stand_upright", "tentacles", "trunk", "big_ears", "beak", "antennae",
+	"hopping", "antlers", "mane", "rolling", "fire_breath", "centipede", "wheels", "dig", "glide", "tiny_legs"]
+
+# Only makes sense underwater (or as a cell, before the first branch).
+const WATER_ONLY := ["gills", "bubbles", "jet"]
 
 const WING_NAMES := {"feather": "feathered", "bat": "leathery", "insect": "buzzing insect"}
 
@@ -122,14 +193,24 @@ static func wheel_slices(genome: Genome, rng: RandomNumberGenerator, branch_now:
 	if branch_now and BRANCHES.has(genome.path):
 		var choices: Array = BRANCHES[genome.path]
 		for choice in choices:
-			var picks := _draw_from(_valid_in(PATH_POOLS[choice], genome, rng), 8 / choices.size(), rng)
+			var picks := _draw_from(_valid_in(PATH_POOLS[choice], genome, rng), 8 / choices.size(), genome, rng)
 			if picks.is_empty():
-				picks.append("new_colors")
+				picks = _draw_from(_valid_in(["babies", "huge", "fast", "slow"], genome, rng), 1, genome, rng)
 			for mutation in picks:
 				slices.append(choice + "|" + mutation)
 		slices.shuffle()
-		return slices
-	return _draw_from(_valid_in(_regular_pool(genome), genome, rng), 8, rng)
+	else:
+		slices = _draw_from(_valid_in(_regular_pool(genome), genome, rng), 8, genome, rng)
+	_remember_shown(genome, slices)
+	return slices
+
+
+# Keeps the options from the last two wheels, so the next wheel favors new ones.
+static func _remember_shown(genome: Genome, slices: Array[String]) -> void:
+	var shown: Array = genome.recent.duplicate()
+	for slice in slices:
+		shown.append(slice.get_slice("|", 1) if "|" in slice else slice)
+	genome.recent = shown.slice(maxi(shown.size() - 16, 0))
 
 
 # The text shown on a slice. Branch slices get two parts, like "Sky: Bat Wings".
@@ -150,6 +231,7 @@ static func apply(slice: String, genome: Genome, rng: RandomNumberGenerator) -> 
 		genome.path = choice if genome.path == "" else genome.path + "/" + choice
 		intro = PATH_TEXT.get(choice, "")
 	var text := _apply(mutation, genome, rng)
+	genome.history = genome.history + [mutation]
 	_limit(genome)
 	if intro == "":
 		return text
@@ -182,9 +264,11 @@ static func _regular_pool(genome: Genome) -> Array:
 static func _valid_in(pool: Array, genome: Genome, rng: RandomNumberGenerator) -> Array[String]:
 	var valid: Array[String] = []
 	for mutation in pool:
-		if mutation in valid:
-			continue
+		if mutation in valid or mutation in genome.history:
+			continue  # Each option can only be landed on once per lineage.
 		if mutation in LAND_ONLY and genome.habitat == "water":
+			continue
+		if mutation in WATER_ONLY and genome.habitat == "land":
 			continue
 		var test := genome.duplicate() as Genome
 		if _apply(mutation, test, rng) != "":
@@ -192,17 +276,26 @@ static func _valid_in(pool: Array, genome: Genome, rng: RandomNumberGenerator) -
 	return valid
 
 
-# Draws up to "count" different mutations, favoring the common ones.
-static func _draw_from(choices: Array[String], count: int, rng: RandomNumberGenerator) -> Array[String]:
+# How likely a mutation is to show up: common ones more, and anything already
+# shown on the last couple of wheels much less.
+static func _weight(mutation: String, genome: Genome) -> float:
+	var weight := float(MUTATIONS[mutation]["weight"])
+	if mutation in genome.recent:
+		weight *= SEEN_PENALTY
+	return weight
+
+
+# Draws up to "count" different mutations, favoring the common and fresh ones.
+static func _draw_from(choices: Array[String], count: int, genome: Genome, rng: RandomNumberGenerator) -> Array[String]:
 	var picked: Array[String] = []
 	while picked.size() < count and not choices.is_empty():
-		var total := 0
+		var total := 0.0
 		for mutation in choices:
-			total += MUTATIONS[mutation]["weight"]
-		var roll := rng.randi_range(1, total)
+			total += _weight(mutation, genome)
+		var roll := rng.randf() * total
 		for mutation in choices:
-			roll -= MUTATIONS[mutation]["weight"]
-			if roll <= 0:
+			roll -= _weight(mutation, genome)
+			if roll <= 0.0 or mutation == choices[choices.size() - 1]:
 				picked.append(mutation)
 				choices.erase(mutation)
 				break
@@ -432,7 +525,7 @@ static func _apply(mutation: String, g: Genome, rng: RandomNumberGenerator) -> S
 				g.tail_length = size * 1.2
 				g.tail_thickness = size * 0.3
 				g.tail_tip = "fluke"
-				g.dorsal_fin = true
+				g.dorsal_fin = g.sail_height == 0.0  # A sail already covers the back.
 				g.flippers = true
 				g.fuzz_count = 0
 				return "Became sleek and streamlined"
@@ -571,6 +664,256 @@ static func _apply(mutation: String, g: Genome, rng: RandomNumberGenerator) -> S
 			if g.move_speed > 15.0:
 				g.move_speed = maxf(g.move_speed * rng.randf_range(0.25, 0.6), 8.0)
 				return "Slowed way down"
+		"claws":
+			if not g.claws:
+				g.claws = true
+				g.claw_size = rng.randf_range(0.4, 1.5)
+				return "Grew big pinching claws"
+		"antlers":
+			_ensure_head(g)
+			if g.antler_size == 0.0:
+				g.antler_size = rng.randf_range(0.8, 2.8)
+				return "Grew antlers"
+		"back_sail":
+			if g.sail_height == 0.0 and g.plates == 0 and g.body_shape == "oval":
+				g.sail_height = rng.randf_range(0.5, 1.9)
+				if g.dorsal_fin:
+					g.dorsal_fin = false  # The back fin grows into the sail.
+					return "Its back fin grew into a tall sail"
+				return "Grew a tall sail on its back"
+		"frill":
+			_ensure_head(g)
+			if g.frill_size == 0.0:
+				g.frill_size = rng.randf_range(0.8, 2.4)
+				return "Grew a neck frill that pops open"
+		"crest":
+			_ensure_head(g)
+			if g.crest_size == 0.0:
+				g.crest_type = ["feather", "spiky"][rng.randi_range(0, 1)]
+				g.crest_size = rng.randf_range(0.6, 2.0)
+				return "Grew a feathery crest" if g.crest_type == "feather" else "Grew a spiky mohawk"
+		"inflate":
+			if not g.inflates and g.body_shape == "oval":
+				g.inflates = true
+				return "Learned to puff up like a balloon"
+		"hopping":
+			if g.habitat == "land" and g.leg_pairs > 0 and not g.hopping:
+				g.hopping = true
+				return "Started hopping everywhere"
+		"babies":
+			if g.baby_count < 3:
+				var added := mini(rng.randi_range(1, 3), 3 - g.baby_count)
+				g.baby_count += added
+				return "Had a baby!" if added == 1 else "Had %d babies!" % added
+		"stripes":
+			if g.stripes == 0 and g.body_shape == "oval":
+				g.stripes = rng.randi_range(3, 7)
+				return "Grew bold stripes"
+		"hump":
+			if g.hump_count == 0 and g.body_shape == "oval":
+				g.hump_count = rng.randi_range(1, 2)
+				g.hump_size = rng.randf_range(0.3, 0.85)
+				return "Grew a big hump" if g.hump_count == 1 else "Grew two big humps"
+		"tusks":
+			_ensure_head(g)
+			if g.tusk_size == 0.0:
+				g.tusk_size = rng.randf_range(0.6, 1.9)
+				return "Grew huge tusks"
+		"mane":
+			_ensure_head(g)
+			if not g.mane:
+				g.mane = true
+				return "Grew a shaggy mane"
+		"stinger", "propeller":
+			if g.tail_tip == mutation or g.body_shape == "bell":
+				return ""
+			if g.tail_length == 0.0:
+				g.tail_length = size * rng.randf_range(0.8, 1.5)
+				g.tail_thickness = size * 0.16
+			g.tail_tip = mutation
+			return "Grew a stinging tail" if mutation == "stinger" else "Grew a spinning propeller tail"
+		"gills":
+			if not g.gills:
+				g.gills = true
+				return "Grew frilly gills"
+		"mustache":
+			if not g.mustache:
+				g.mustache = true
+				return "Grew a fancy mustache"
+		"fangs":
+			if not g.fangs:
+				g.fangs = true
+				return "Grew sharp fangs"
+		"tongue":
+			if not g.tongue:
+				g.tongue = true
+				return "Grew a long sticky tongue"
+		"bubbles":
+			if g.breath == "none":
+				g.breath = "bubbles"
+				return "Started blowing bubbles"
+		"fire_breath":
+			if g.breath == "none":
+				g.breath = "fire"
+				return "Learned to breathe fire!"
+		"rainbow":
+			if not g.rainbow:
+				g.rainbow = true
+				return "Turned rainbow-colored"
+		"camouflage":
+			if not g.camouflage:
+				g.camouflage = true
+				return "Learned to turn nearly invisible"
+		"backflips":
+			if not g.backflips:
+				g.backflips = true
+				return "Started doing backflips"
+		"sleepy":
+			if not g.sleepy:
+				g.sleepy = true
+				return "Became very sleepy"
+		"singing":
+			if not g.singing:
+				g.singing = true
+				return "Started singing"
+		"rolling":
+			if not g.rolling and g.habitat == "land" and g.body_shape == "oval":
+				g.rolling = true
+				return "Learned to curl up and roll"
+		"snail_shell":
+			if not g.snail_shell and not g.shell and g.body_shape == "oval":
+				g.snail_shell = true
+				return "Grew a spiral snail shell"
+		"extra_arms":
+			if not g.extra_arms and g.body_shape == "oval":
+				g.extra_arms = true
+				return "Grew an extra pair of arms"
+		"centipede":
+			if g.habitat == "land" and g.leg_pairs > 0 and g.leg_pairs < 7 and not g.biped and not g.tentacles:
+				g.leg_pairs = rng.randi_range(7, 10)
+				g.leg_length = size * rng.randf_range(0.25, 0.45)
+				g.leg_thickness = size * 0.08
+				g.torso_length *= rng.randf_range(1.4, 1.8)
+				return "Became a centipede with %d pairs of legs" % g.leg_pairs
+		"long_body":
+			if g.segments == 0 and g.body_shape == "oval":
+				g.torso_length *= rng.randf_range(1.6, 2.3)
+				g.torso_height *= 0.8
+				g.segments = rng.randi_range(5, 9)
+				return "Grew a long, segmented body"
+		"wheels":
+			if g.habitat == "land" and g.leg_pairs > 0 and not g.tentacles and not g.wheels:
+				g.wheels = true
+				return "Grew wheels for feet"
+		"tail_curl":
+			if g.tail_tip != "curl" and g.body_shape == "oval":
+				if g.tail_length == 0.0:
+					g.tail_length = size * rng.randf_range(0.8, 1.4)
+					g.tail_thickness = size * 0.16
+				g.tail_tip = "curl"
+				return "Grew a curly grabbing tail"
+		"plates":
+			if g.plates == 0 and g.sail_height == 0.0 and g.body_shape == "oval":
+				g.plates = rng.randi_range(4, 7)
+				return "Grew plates down its back"
+		"pouch":
+			if not g.pouch and g.body_shape == "oval":
+				g.pouch = true
+				return "Grew a pouch with a little one inside"
+		"big_mouth":
+			if not g.big_mouth:
+				g.big_mouth = true
+				return "Grew a huge chomping mouth"
+		"hammerhead":
+			_ensure_head(g)
+			if not g.hammerhead:
+				g.hammerhead = true
+				return "Grew a hammer-shaped head"
+		"nose_horn":
+			_ensure_head(g)
+			if g.nose_horn == 0.0:
+				g.nose_horn = rng.randf_range(0.6, 1.6)
+				return "Grew a rhino horn"
+		"polka_dots":
+			if not g.polka_dots and g.body_shape == "oval":
+				g.polka_dots = true
+				return "Got polka dots"
+		"zigzags":
+			if not g.zigzags and g.body_shape == "oval":
+				g.zigzags = true
+				return "Got zigzag patterns"
+		"scales":
+			if not g.scales and g.body_shape == "oval":
+				g.scales = true
+				return "Grew shiny scales"
+		"moss":
+			if not g.moss and g.body_shape == "oval":
+				g.moss = true
+				return "Moss started growing on its back"
+		"sparkle":
+			if not g.sparkle:
+				g.sparkle = true
+				return "Started to sparkle"
+		"dancing":
+			if not g.dancing:
+				g.dancing = true
+				return "Started dancing"
+		"spin":
+			if not g.spinning:
+				g.spinning = true
+				return "Learned to spin"
+		"sneeze":
+			if not g.sneezing:
+				g.sneezing = true
+				return "Caught a case of the sneezes"
+		"dig":
+			if not g.digging and g.habitat == "land" and g.wing_size == 0.0:
+				g.digging = true
+				return "Learned to dig"
+		"jet":
+			if not g.jetting and g.habitat != "land" and g.wing_size == 0.0:
+				g.jetting = true
+				return "Learned to jet away in a burst"
+		"glide":
+			if not g.gliding and g.habitat == "land" and g.leg_pairs >= 2 and g.wing_size == 0.0:
+				g.gliding = true
+				return "Grew gliding skin flaps"
+		"yawn":
+			if not g.yawning:
+				g.yawning = true
+				return "Started yawning a lot"
+		"googly":
+			if not g.googly:
+				g.googly = true
+				return "Eyes went googly"
+		"tiny_legs":
+			if g.habitat == "land" and g.leg_pairs > 0 and g.leg_length > size * 0.25:
+				g.leg_length *= rng.randf_range(0.2, 0.35)
+				g.move_speed = minf(g.move_speed * 1.5, 170.0)
+				return "Legs shrank to tiny stubs"
+		"metamorphosis":
+			var palette := g.palette_index
+			while palette == g.palette_index:
+				palette = rng.randi_range(0, Genome.PALETTES.size() - 1)
+			g.palette_index = palette
+			var had_tail := g.tail_length > 0.0
+			g.torso_length *= rng.randf_range(0.6, 1.7)
+			g.torso_height *= rng.randf_range(0.6, 1.6)
+			var new_size := g.get_size()
+			if g.head_size > 0.0:
+				g.head_size *= rng.randf_range(0.6, 1.6)
+				g.neck_length = new_size * rng.randf_range(0.1, 0.9)
+			g.tail_length = new_size * rng.randf_range(0.4 if had_tail else 0.0, 2.0)
+			g.tail_thickness = new_size * rng.randf_range(0.12, 0.3)
+			if g.leg_pairs > 0:
+				g.leg_length = new_size * rng.randf_range(0.3, 1.6)
+			if g.wing_size > 0.0:
+				g.wing_type = ["feather", "bat", "insect"][rng.randi_range(0, 2)]
+			return "Went through a total metamorphosis!"
+		"twins":
+			if not g.twin:
+				g.twin = true
+				return "Became twins!"
 		"new_colors":
 			var palette := g.palette_index
 			while palette == g.palette_index:
