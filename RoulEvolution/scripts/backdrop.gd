@@ -66,12 +66,12 @@ func setup(seed_value: int) -> void:
 	var size := get_viewport_rect().size
 	bubbles.clear()
 	clouds.clear()
-	for i in 18:
+	for i in Settings.amount(18):
 		bubbles.append(Vector2(rng.randf() * size.x, rng.randf() * size.y))
 	for i in 6:
 		clouds.append(Vector2(rng.randf() * size.x, rng.randf_range(0.08, 0.4) * size.y))
 	stars.clear()
-	for i in 60:
+	for i in Settings.amount(60):
 		stars.append(Vector2(rng.randf() * size.x, rng.randf() * size.y * 0.55))
 	flora.clear()
 	for i in rng.randi_range(5, 8):
@@ -95,7 +95,7 @@ func setup(seed_value: int) -> void:
 	for i in 3:
 		islands.append(Vector3(size.x * (i + 0.2 + rng.randf() * 0.6) / 3.0, size.y * rng.randf_range(0.25, 0.45), rng.randf_range(0.7, 1.3)))
 	ambient.clear()
-	for i in 40:
+	for i in Settings.amount(40):
 		ambient.append(Vector2(rng.randf() * size.x, rng.randf() * size.y))
 	time_index = rng.randi_range(0, TIMES.size() - 1)
 	time_of_day = TIMES[time_index]
@@ -190,7 +190,7 @@ func roll_conditions(first: bool) -> void:
 			weather = "fog"
 	var size := get_viewport_rect().size
 	particles.clear()
-	for i in 90:
+	for i in Settings.amount(90):
 		particles.append(Vector2(rng.randf() * size.x, rng.randf() * size.y))
 
 
@@ -1472,7 +1472,10 @@ func _draw_gas_giant_layers(size: Vector2) -> void:
 		var points := PackedVector2Array()
 		for i in 33:
 			var x := size.x * i / 32.0
-			points.append(Vector2(x, size.y * b / bands + sin(x * 0.006 + time * 0.08 * direction + b) * 14.0))
+			var top := size.y * b / bands + sin(x * 0.006 + time * 0.08 * direction + b) * 14.0
+			if b == 0:
+				top = -20.0  # The first band reaches past the top edge, so no gap shows.
+			points.append(Vector2(x, top))
 		for i in range(32, -1, -1):
 			var x := size.x * i / 32.0
 			points.append(Vector2(x, size.y * (b + 1) / bands + 16.0 + sin(x * 0.006 + time * 0.08 * -direction + b + 1) * 14.0))

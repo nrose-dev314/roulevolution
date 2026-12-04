@@ -26,6 +26,11 @@ var lineage_length := 10  # How many generations this lineage will last.
 
 func _ready() -> void:
 	rng.randomize()
+	Settings.detect()
+	if Settings.lite:
+		Engine.max_fps = 30
+		get_viewport().msaa_2d = Viewport.MSAA_DISABLED
+	DisplayServer.screen_set_keep_on(true)  # It's a screensaver: don't let the screen sleep.
 	backdrop = Backdrop.new()
 	add_child(backdrop)
 	creature = Creature.new()

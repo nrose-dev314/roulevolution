@@ -59,7 +59,7 @@ var fur_points: Array[Vector2] = []  # Where fur strands, scales, dots and spark
 var wheel_angle := 0.0
 
 # Short acts: dance, spin, sneeze, yawn, dig, jet or glide.
-const ACTION_TIME := {"dance": 2.5, "spin": 1.2, "sneeze": 1.6, "yawn": 2.0, "dig": 3.0, "jet": 0.9, "glide": 3.0}
+const ACTION_TIME := {"dance": 2.4, "spin": 1.2, "sneeze": 1.6, "yawn": 2.0, "dig": 3.0, "jet": 0.9, "glide": 3.0}
 const PAUSING_ACTIONS := ["dance", "spin", "sneeze", "yawn", "dig"]
 var action := ""
 var action_clock := 0.0
@@ -375,7 +375,7 @@ func _draw() -> void:
 	# squashes the body down into the ground.
 	var squash := _dig_squash()
 	var lift := _bob() + _flip_lift() + _action_lift() + _feet_depth() * (1.0 - squash)
-	draw_set_transform(Vector2(0.0, lift), _flip_angle() + _action_angle(), Vector2(1.0, maxf(squash, 0.001)))
+	draw_set_transform(Vector2(0.0, lift) + _dance_pivot(), _flip_angle() + _action_angle(), Vector2(1.0, maxf(squash, 0.001)))
 	if squash > 0.01:
 		_draw_side_body()
 	draw_set_transform(Vector2(0.0, _bob()), 0.0, Vector2.ONE)
@@ -1607,7 +1607,7 @@ func _make_fur() -> void:
 	fur_points.clear()
 	if not (genome.fur or genome.scales or genome.polka_dots or genome.sparkle):
 		return
-	var count := 70  # Also used for scales, polka dots and sparkles.
+	var count := Settings.amount(70)  # Also used for scales, polka dots and sparkles.
 	for i in count:
 		# A sunflower pattern spreads points evenly across a circle.
 		var r := sqrt((i + 0.5) / count) * 0.88
@@ -1967,7 +1967,7 @@ func _update_actions(delta: float) -> void:
 func _action_lift() -> float:
 	match action:
 		"dance":
-			return -absf(sin(action_clock * 10.0)) * 6.0
+			return 0.0  # The dance rocks on its feet instead; see _dance_rock.
 		"glide":
 			# A quick leap up, then a long slow glide down.
 			var p: float = action_clock / ACTION_TIME["glide"]
@@ -1979,7 +1979,7 @@ func _action_lift() -> float:
 func _action_angle() -> float:
 	match action:
 		"dance":
-			return sin(action_clock * 10.0) * 0.2
+			return _dance_rock().x
 		"sneeze":
 			# Leans back... back... then ACHOO forward.
 			if action_clock < 0.9:
@@ -2682,3 +2682,30 @@ func _with_curl(points: PackedVector2Array, direction: float = 1.0) -> PackedVec
 		position_now += heading * step * (1.0 - t * 0.6)
 		curled.append(position_now)
 	return curled
+
+
+
+# The dance rocks back and forth: front up, then back up, front, back. Each
+# beat tips the body over the feet that stay on the ground. Returns the tilt
+# in x and which end lifts in y (1 = front, -1 = back).
+const DANCE_BEAT := 0.6
+
+
+func _dance_rock() -> Vector2:
+	if action != "dance":
+		return Vector2.ZERO
+	var beat := int(action_clock / DANCE_BEAT)
+	var phase := fmod(action_clock, DANCE_BEAT) / DANCE_BEAT
+	var amount := sin(phase * PI) * 0.22
+	if beat % 2 == 0:
+		return Vector2(-amount, 1.0)  # Nose up, rocking on the back feet.
+	return Vector2(amount, -1.0)  # Tail up, rocking on the front feet.
+
+
+# Shifts the body so it tips around the feet on the ground, not its middle.
+func _dance_pivot() -> Vector2:
+	var rock := _dance_rock()
+	if rock.x == 0.0:
+		return Vector2.ZERO
+	var pivot := Vector2(-genome.torso_length * 0.6 * rock.y, _feet_depth())
+	return pivot - pivot.rotated(rock.x)
