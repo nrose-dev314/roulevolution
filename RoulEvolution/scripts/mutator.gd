@@ -66,7 +66,7 @@ const MUTATIONS := {
 	"mane": {"label": "Mane", "weight": 2},
 	"stinger": {"label": "Stinger", "weight": 2},
 	"propeller": {"label": "Propeller Tail", "weight": 2},
-	"gills": {"label": "Gills", "weight": 2},
+	"gills": {"label": "Plumes", "weight": 2},
 	"fangs": {"label": "Fangs", "weight": 2},
 	"tongue": {"label": "Long Tongue", "weight": 2},
 	"bubbles": {"label": "Bubbles", "weight": 2},
@@ -268,9 +268,7 @@ static func drift(g: Genome, rng: RandomNumberGenerator) -> void:
 	g.torso_length *= rng.randf_range(0.93, 1.07)
 	g.torso_height *= rng.randf_range(0.93, 1.07)
 	g.move_speed = clampf(g.move_speed + rng.randf_range(-6.0, 6.0), 8.0, 260.0)
-	if rng.randf() < 0.1:
-		g.palette_index = rng.randi_range(0, Genome.PALETTES.size() - 1)
-	_limit(g)
+	_limit(g)  # Colors never drift; only Metamorphosis changes them.
 
 
 # The options for a regular (non-branch) spin, based on the path so far.
@@ -698,7 +696,8 @@ static func _apply(mutation: String, g: Genome, rng: RandomNumberGenerator) -> S
 				g.move_speed = maxf(g.move_speed * rng.randf_range(0.25, 0.6), 8.0)
 				return "Slowed way down"
 		"claws":
-			if not g.claws:
+			# Jellyfish are all soft bell and tentacles, with nowhere for a claw to attach.
+			if not g.claws and g.body_shape != "bell":
 				g.claws = true
 				g.claw_size = rng.randf_range(0.4, 1.5)
 				return "Grew big pinching claws"
@@ -769,7 +768,7 @@ static func _apply(mutation: String, g: Genome, rng: RandomNumberGenerator) -> S
 		"gills":
 			if not g.gills:
 				g.gills = true
-				return "Grew frilly gills"
+				return "Grew feathery plumes"
 		"mustache":
 			if not g.mustache:
 				g.mustache = true

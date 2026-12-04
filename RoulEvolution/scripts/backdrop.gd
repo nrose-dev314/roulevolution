@@ -677,11 +677,19 @@ func _draw_sky_object(size: Vector2, detail: Color) -> void:
 			var radius := size.y * 0.42
 			var base := Color.from_hsv(fposmod(float(planet["sky_hue"]) + 0.15, 1.0), 0.4, 0.85)
 			draw_circle(center, radius, Color(base, 0.55 * fade + 0.15))
+			# Stripes follow the planet's round edge, so none of them stick out.
 			for k in 9:
-				var y := (k - 4) * radius * 0.2
-				var half := sqrt(maxf(radius * radius - y * y, 0.0))
+				var top := (k - 4) * radius * 0.2 - radius * 0.045
+				var bottom := top + radius * 0.09
 				var band := base.darkened(0.2) if k % 2 == 0 else base.lightened(0.15)
-				draw_line(center + Vector2(-half, y), center + Vector2(half, y), Color(band, 0.5 * fade + 0.1), radius * 0.09, true)
+				var stripe := PackedVector2Array()
+				for i in 7:
+					var y := lerpf(top, bottom, i / 6.0)
+					stripe.append(center + Vector2(sqrt(maxf(radius * radius - y * y, 0.0)) * 0.99, y))
+				for i in range(6, -1, -1):
+					var y := lerpf(top, bottom, i / 6.0)
+					stripe.append(center + Vector2(-sqrt(maxf(radius * radius - y * y, 0.0)) * 0.99, y))
+				draw_colored_polygon(stripe, Color(band, 0.5 * fade + 0.1))
 
 
 func _draw_aurora(size: Vector2) -> void:

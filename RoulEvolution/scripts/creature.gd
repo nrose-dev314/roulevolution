@@ -452,7 +452,7 @@ func _draw_side_body() -> void:
 		_draw_claws()
 
 	if heads.is_empty():
-		_draw_face_on_body()
+		_draw_face_on_body(body_scale)
 	else:
 		_draw_head(heads[0], false)
 	_draw_face_extras(heads)
@@ -832,13 +832,21 @@ func _draw_head(center: Vector2, is_back: bool) -> void:
 
 
 # Generation-1 cells have no separate head, so the face sits on the body.
-func _draw_face_on_body() -> void:
-	var length := genome.torso_length
+# The face rides along with the body as it pulses and wobbles, so the smile
+# and eyes never slip outside the outline.
+func _draw_face_on_body(body_scale: float) -> void:
 	var height := genome.torso_height
-	var face := _rot(Vector2(length * 0.45, 0.0))
-	_draw_all_eyes(face, height * 0.8, _rot(Vector2(length * 0.2, -height * 0.9)))
+	var face := _on_body(0.45, 0.0, body_scale)
+	_draw_all_eyes(face, height * 0.8 * body_scale, _rot(Vector2(genome.torso_length * 0.2, -height * 0.9)))
 	if genome.body_shape != "bell":  # Jellyfish have no mouth.
-		draw_arc(_rot(Vector2(length * 0.78, height * 0.15)), height * 0.15, deg_to_rad(20), deg_to_rad(110), 10, line_color, 3.0, true)
+		draw_arc(_on_body(0.68, 0.12, body_scale), height * 0.14 * body_scale, deg_to_rad(20), deg_to_rad(110), 10, line_color, 3.0, true)
+
+
+# A spot on the body, given as a fraction of its length and height, moved by
+# the same wobble and pulse as the outline.
+func _on_body(x: float, y: float, body_scale: float) -> Vector2:
+	var wobble := genome.wobble_amount * sin(genome.wobble_lobes * atan2(y, x) + time * 0.8)
+	return _rot(Vector2(x * genome.torso_length, y * genome.torso_height) * (1.0 + wobble) * body_scale)
 
 
 func _draw_eye(center: Vector2, size: float, look := Vector2(0.3, 0.0)) -> void:
@@ -1233,19 +1241,22 @@ func _draw_front_wings(width: float, height: float) -> void:
 	var flap_speed := (22.0 if genome.wing_type == "insect" else 9.0) * _pace()
 	for side in [-1.0, 1.0]:
 		var shoulder := Vector2(side * width * 0.5, -height * 0.4)
-		var a := 1.2  # Folded down along the sides.
-		if _in_air():
-			a = -0.4 + sin(time * flap_speed) * 0.6
+		var reach := length
+		var a := -0.4 + sin(time * flap_speed) * 0.6
+		if not _in_air():
+			# On the ground, wings fold up beside the back so they never reach the feet.
+			a = -1.3 + sin(time * 1.5) * 0.04
+			reach = length * 0.75
 		var dir_tip := Vector2(cos(a) * side, sin(a))
 		if genome.wing_type == "insect":
-			_draw_rotated_ellipse(shoulder + dir_tip * length * 0.5, length * 0.5, length * 0.15, dir_tip.angle(), Color(light_color, 0.6))
+			_draw_rotated_ellipse(shoulder + dir_tip * reach * 0.5, reach * 0.5, reach * 0.15, dir_tip.angle(), Color(light_color, 0.6))
 			continue
 		var fill := light_color.lerp(body_color, 0.4)
 		if genome.wing_type == "bat":
 			fill = line_color.lerp(body_color, 0.5)
-		var middle := shoulder + Vector2(cos(a + 0.45) * side, sin(a + 0.45)) * length * 0.8
-		var inner := shoulder + Vector2(cos(a + 0.8) * side, sin(a + 0.8)) * length * 0.4
-		_draw_shape(PackedVector2Array([shoulder, shoulder + dir_tip * length, middle, inner]), fill)
+		var middle := shoulder + Vector2(cos(a + 0.45) * side, sin(a + 0.45)) * reach * 0.8
+		var inner := shoulder + Vector2(cos(a + 0.8) * side, sin(a + 0.8)) * reach * 0.4
+		_draw_shape(PackedVector2Array([shoulder, shoulder + dir_tip * reach, middle, inner]), fill)
 
 
 # From the front, only the end of the tail peeks out to one side.
@@ -2653,13 +2664,21 @@ func _draw_narwhal_tusk(size: float, mouth: Vector2, front: bool, face: Vector2,
 		draw_line(at - across * (1.0 - t) - along * 3.0, at + across * (1.0 - t) + along * 3.0, line_color, 1.5, true)
 
 
-# The tail's points with a curl added on the end, curling up and over.
-# Direction 1 curls one way (side view), -1 the other (front view).
+# The tail's points with a curl added on the end. The curl carries on in the
+# direction the tail is already heading and bends gradually tighter, so it flows
+# with the tail's wave instead of being a stiff spiral stuck on the end. It
+# loosens and tightens a little as the tail moves. Direction 1 curls up from a
+# tail heading left (side view); -1 curls up from one heading right (front view).
 func _with_curl(points: PackedVector2Array, direction: float = 1.0) -> PackedVector2Array:
-	var tip := points[points.size() - 1]
-	var radius := genome.tail_thickness * 1.4 + 8.0
-	var middle := tip + Vector2(0.0, -radius)
+	var position_now := points[points.size() - 1]
+	var heading := (position_now - points[points.size() - 2]).normalized()
+	var step := genome.tail_thickness * 0.9 + 5.0
 	var curled := PackedVector2Array(points)
-	for k in range(1, 14):
-		curled.append(middle + Vector2.from_angle(PI / 2.0 + k * 0.45 * direction) * radius * (1.0 - k / 18.0))
+	var count := 16
+	for k in range(1, count + 1):
+		var t := float(k) / count
+		var flex := 1.0 + 0.15 * sin(time * 2.0 - k * 0.3)
+		heading = heading.rotated((0.18 + 0.42 * t) * flex * direction)
+		position_now += heading * step * (1.0 - t * 0.6)
+		curled.append(position_now)
 	return curled
