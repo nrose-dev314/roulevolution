@@ -31,6 +31,8 @@ func _ready() -> void:
 		Engine.max_fps = 30
 		get_viewport().msaa_2d = Viewport.MSAA_DISABLED
 	DisplayServer.screen_set_keep_on(true)  # It's a screensaver: don't let the screen sleep.
+	if OS.has_feature("web"):
+		_keep_browser_awake()
 	backdrop = Backdrop.new()
 	add_child(backdrop)
 	creature = Creature.new()
@@ -176,3 +178,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		backdrop.roll_conditions(false)
 		creature.can_land = backdrop.has_ground()
 		info_label.text = "Gen %d · New world" % generation
+
+
+
+# Phone browsers ignore the normal keep-awake setting, so ask the browser itself
+# for a "wake lock". Browsers drop the lock whenever the page is hidden, so ask
+# again when it comes back, and whenever the screen is touched.
+func _keep_browser_awake() -> void:
+	JavaScriptBridge.eval("""
+		(function () {
+			function ask() {
+				if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+					navigator.wakeLock.request('screen').catch(function () {});
+				}
+			}
+			ask();
+			document.addEventListener('visibilitychange', ask);
+			document.addEventListener('pointerdown', ask);
+		})();
+	""", true)

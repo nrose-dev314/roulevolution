@@ -647,10 +647,19 @@ func _draw_tail() -> void:
 		_draw_scorpion_tail(start, -back, -side, wave_speed)
 		return
 	var points := PackedVector2Array()
-	for i in 13:
-		var t := i / 12.0
-		var wave := sin(time * wave_speed - t * 5.0) * genome.tail_thickness * 0.8 * t
-		points.append(start + back * t * genome.tail_length + side * wave)
+	if stinger == "hook":
+		# A flyer's stinger tail is stiff, like a wasp's: one slight upward
+		# curve that bobs gently as a whole, with no wave running along it.
+		var bob := sin(time * 1.5) * 0.06
+		for i in 13:
+			var t := i / 12.0
+			var offset := back * t * genome.tail_length + side * t * t * genome.tail_length * 0.12
+			points.append(start + offset.rotated(bob))
+	else:
+		for i in 13:
+			var t := i / 12.0
+			var wave := sin(time * wave_speed - t * 5.0) * genome.tail_thickness * 0.8 * t
+			points.append(start + back * t * genome.tail_length + side * wave)
 	var end_width := genome.tail_thickness * 0.9 if genome.tail_tip == "club" else 4.0
 	if stinger == "barb":
 		# The tail stops where the barb starts, so none of it can poke out.
@@ -837,7 +846,9 @@ func _draw_head(center: Vector2, is_back: bool) -> void:
 func _draw_face_on_body(body_scale: float) -> void:
 	var height := genome.torso_height
 	var face := _on_body(0.45, 0.0, body_scale)
-	_draw_all_eyes(face, height * 0.8 * body_scale, _rot(Vector2(genome.torso_length * 0.2, -height * 0.9)))
+	# Whether eyes fit on the face or go up on stalks is decided from the body's
+	# resting size, so they don't hop back and forth as the body pulses.
+	_draw_all_eyes(face, height * 0.8, _rot(Vector2(genome.torso_length * 0.2, -height * 0.9)))
 	if genome.body_shape != "bell":  # Jellyfish have no mouth.
 		draw_arc(_on_body(0.68, 0.12, body_scale), height * 0.14 * body_scale, deg_to_rad(20), deg_to_rad(110), 10, line_color, 3.0, true)
 
@@ -1115,7 +1126,7 @@ func _draw_front_body() -> void:
 		else:
 			_draw_front_head(head_center, false)
 	else:
-		_draw_front_eyes(Vector2(0.0, -height * 0.24), height * 0.8)
+		_draw_front_eyes(Vector2(0.0, -height * 0.24), genome.torso_height * 0.8)  # Resting size, as in the side view.
 		if genome.body_shape != "bell":  # Jellyfish have no mouth.
 			draw_arc(Vector2(0.0, height * 0.15), height * 0.18, deg_to_rad(20), deg_to_rad(160), 12, line_color, 3.0, true)
 		_draw_front_extras(Vector2(0.0, -height * 0.1), height * 0.6)
@@ -1281,6 +1292,8 @@ func _draw_front_tail(width: float, height: float) -> void:
 	for i in 9:
 		var t := i / 8.0
 		var wave := sin(time * 3.0 * _pace() + t * 4.0) * 8.0 * t
+		if stinger == "hook":
+			wave = sin(time * 1.5) * 3.0 * t  # Stiff, like a wasp's tail.
 		points.append(Vector2(width * 0.3 + t * genome.tail_length * 0.5, height * 0.2 - t * genome.tail_length * 0.25 + wave))
 	var fill := body_color.darkened(0.1)
 	var end_width := genome.tail_thickness * 0.9 if genome.tail_tip == "club" else 4.0
