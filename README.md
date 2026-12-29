@@ -2,7 +2,7 @@
 
 An endless evolution screensaver. Every lineage starts as a single cell on a brand-new planet, and a roulette wheel decides how it evolves, one spin at a time.
 
-**[Watch it in your browser on itch.io](ITCH_LINK_HERE)**
+**[Watch it in your browser on itch.io](https://nathanrosedev.itch.io/roulevolution)**
 
 ![A winged creature mid-flight with the mutation wheel landing on Speedy](screenshots/wheel.png)
 
